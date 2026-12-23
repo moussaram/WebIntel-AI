@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebIntel AI</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="app">
+    <header class="brand">
+      <div class="brand-mark">W</div>
+      <div><h1>WebIntel <span>AI</span></h1><p>Understand the web, faster.</p></div>
+      <button id="settings" class="icon-button" title="Settings" aria-label="Settings">⚙</button>
+    </header>
+    <section class="hero">
+      <div class="eyebrow">PAGE INTELLIGENCE</div>
+      <h2>Turn this page into<br><em>clear insights.</em></h2>
+      <p>Analyze the active tab locally. Nothing is sent to a server in this MVP.</p>
+      <button id="analyze" class="primary"><span>✦</span> Analyze page</button>
+      <div id="status" role="status" class="status">Ready when you are</div>
+    </section>
+    <section id="results" class="results hidden" aria-live="polite">
+      <div class="result-head"><div><span class="eyebrow">YOUR BRIEF</span><h3 id="page-title">Page insights</h3></div><span id="type" class="pill">Web page</span></div>
+      <div class="stats"><div><strong id="words">—</strong><span>Words</span></div><div><strong id="reading">—</strong><span>Read time</span></div><div><strong id="language">—</strong><span>Language</span></div></div>
+      <div class="insight"><h4>Overview</h4><p id="overview"></p></div>
+      <div class="insight"><h4>Key points</h4><ul id="points"></ul></div>
+      <button id="copy" class="secondary">Copy brief</button>
+    </section>
+    <footer><span>WebIntel AI · MVP 0.1</span><span class="privacy">● Local analysis</span></footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
