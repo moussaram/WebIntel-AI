@@ -1,5 +1,5 @@
 (() => {
-  const clean = (value) => (value || "").replace(/\\s+/g, " ").trim();
+  const clean = (value) => (value || "").replace(/\s+/g, " ").trim();
   const title = clean(document.title);
   const description = clean(document.querySelector('meta[name="description"]')?.content);
   const canonical = document.querySelector('link[rel="canonical"]')?.href || location.href;
@@ -12,6 +12,6 @@
     host: location.hostname,
     language: document.documentElement.lang || "unknown",
     text,
-    wordCount: text ? text.split(/\\s+/).length : 0
+    wordCount: text ? text.split(/\s+/).length : 0
   };
 })()
