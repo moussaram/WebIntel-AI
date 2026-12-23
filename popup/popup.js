@@ -6,7 +6,7 @@ function summarize(text, title, description) {
   const meaningful = sentences.map(s => s.trim()).filter(s => s.length > 35);
   const points = [];
   for (const sentence of meaningful) {
-    const normalized = sentence.replace(/\\s+/g, " ");
+    const normalized = sentence.replace(/\s+/g, " ");
     if (!points.some(p => p.toLowerCase() === normalized.toLowerCase())) points.push(normalized);
     if (points.length >= 5) break;
   }
@@ -31,7 +31,7 @@ $("analyze").addEventListener("click", async () => {
     if (!result?.text || result.text.length < 40) throw new Error("Not enough readable text on this page.");
     const brief = summarize(result.text, result.title, result.description);
     const minutes = Math.max(1, Math.ceil(result.wordCount / 220));
-    const type = /\\b(article|blog|news|story)\\b/i.test(result.title + " " + result.text.slice(0, 500)) ? "Article" : "Web page";
+    const type = /\b(article|blog|news|story)\b/i.test(result.title + " " + result.text.slice(0, 500)) ? "Article" : "Web page";
     $("page-title").textContent = result.title || result.host;
     $("type").textContent = type;
     $("words").textContent = result.wordCount.toLocaleString();
@@ -44,7 +44,7 @@ $("analyze").addEventListener("click", async () => {
     if (!brief.points.length) {
       const li = document.createElement("li"); li.textContent = "No distinct key points could be extracted."; $("points").append(li);
     }
-    latestBrief = [result.title, "Overview: " + brief.overview, "Key points:", ...brief.points.map(p => "• " + p)].join("\\n");
+    latestBrief = [result.title, "Overview: " + brief.overview, "Key points:", ...brief.points.map(p => "• " + p)].join("\n");
     $("results").classList.remove("hidden");
     $("status").textContent = "Analysis complete · processed on this device";
   } catch (error) {
