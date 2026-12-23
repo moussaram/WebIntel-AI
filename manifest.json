@@ -3,7 +3,12 @@
   "name": "WebIntel AI",
   "version": "0.1.0",
   "description": "Understand, summarize, and inspect webpages with AI-ready tools.",
-  "permissions": ["activeTab", "storage"],
+  "permissions": [
+    "activeTab",
+    "storage",
+    "scripting",
+    "clipboardWrite"
+  ],
   "action": {
     "default_title": "WebIntel AI",
     "default_popup": "popup/popup.html"
