@@ -51,3 +51,29 @@ L’extension lit la page uniquement après une action utilisateur. Les fonction
 ## Limites connues
 
 Pas de compte utilisateur, backend IA déployé, PostgreSQL, quota Free/Pro, paiement SaaSPay ni portail de production à ce stade.
+
+## Phase 2 — Backend API (implemented; deployment and live tests pending)
+
+Backend Node.js/Express is located in `backend/`.
+
+### API
+- `POST /v1/auth/register` — create Free account, password hash bcrypt, JWT.
+- `POST /v1/auth/login` — authenticate and issue JWT.
+- `POST /v1/page/chat` — authenticated page Q&A through an OpenAI-compatible AI provider.
+- `POST /v1/page/translate` — authenticated translation into French, English, Spanish, Portuguese or German.
+- `GET /v1/account/usage` — account plan and current monthly quota usage.
+- `GET /health` — health check including database connection.
+
+### Database
+Run `backend/sql/schema.sql` against PostgreSQL. Usage quota is reserved atomically in PostgreSQL. The plan is read from the user record, not trusted from the client/JWT payload.
+
+### Run
+1. Use Node.js 20+ and PostgreSQL.
+2. Copy `backend/.env.example` to `backend/.env` and set `DATABASE_URL`, a long random `JWT_SECRET`, AI provider endpoint/key/model, and allowed CORS origins.
+3. Run schema SQL against your database.
+4. From `backend/`: `npm install`, then `npm start`.
+5. Set backend URL in extension Options, register/login, then test Chat and Translation.
+
+Never expose `AI_API_KEY` to the browser or extension. Pro role must only be activated after server-side verification of a payment webhook; the payment provider webhook is not implemented yet.
+
+GitHub Actions workflow checks JS syntax and runs quota unit tests on pushes/PRs. CI result is pending a workflow execution.
