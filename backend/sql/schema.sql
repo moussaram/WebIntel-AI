@@ -71,3 +71,4 @@ CREATE TABLE IF NOT EXISTS checkout_payments (
  period_end TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS checkout_payments_user_status_idx ON checkout_payments(user_id,status,created_at DESC);
+\nALTER TABLE checkout_payments ADD COLUMN IF NOT EXISTS checkout_url TEXT;\n
