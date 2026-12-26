@@ -1,8 +1,8 @@
 // WebIntel AI MV3 service worker. Monitoring is user-opt-in and stored in Chrome local storage.
 chrome.runtime.onInstalled.addListener(()=>{console.info("WebIntel AI installed.");ensureWatchAlarm();});
 chrome.runtime.onStartup.addListener(()=>ensureWatchAlarm());
-async function ensureWatchAlarm(){const{webintelWatches=[]}=await chrome.storage.local.get({webintelWatches:[]});if(webintelWatches.length&&!chrome.alarms.get("webintel-page-watch"))chrome.alarms.create("webintel-page-watch",{periodInMinutes:60});}
-async function fingerprint(html){const normalized=html.replace(/<script[\\s\\S]*?<\\/script>/gi,"").replace(/<style[\\s\\S]*?<\\/style>/gi,"").replace(/<[^>]+>/g," ").replace(/\\s+/g," ").slice(0,500000);const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(normalized));return Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");}
+async function ensureWatchAlarm(){const{webintelWatches=[]}=await chrome.storage.local.get({webintelWatches:[]});const existing=await chrome.alarms.get("webintel-page-watch");if(webintelWatches.length&&!existing)chrome.alarms.create("webintel-page-watch",{periodInMinutes:60);}
+async function fingerprint(html){const normalized=html.replace(/<script[\s\S]*?<\/script>/gi,"").replace(/<style[\s\S]*?<\/style>/gi,"").replace(/<[^>]+>/g," ").replace(/\s+/g," ").slice(0,500000);const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(normalized));return Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");}
 let watchRunning=false;
 chrome.alarms.onAlarm.addListener(async alarm=>{if(alarm.name!=="webintel-page-watch"||watchRunning)return;watchRunning=true;try{
  const data=await chrome.storage.local.get({webintelWatches:[]});const watches=data.webintelWatches||[];const updated=[];
