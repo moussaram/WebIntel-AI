@@ -23,7 +23,7 @@ L’API conserve email et hash du mot de passe, quota mensuel, analyses sauvegar
 Les URL surveillées et empreintes de contenu sont stockées localement dans Chrome. Les vérifications périodiques se produisent environ toutes les heures pendant que Chrome fonctionne, après permission explicite pour le site. Une notification est générée localement en cas de changement détecté. Le texte des pages surveillées n’est pas envoyé au backend par cette fonction.
 
 ## Paiement
-La route webhook générique de développement traite uniquement des événements signés avec une clé configurée. Le fournisseur SaaSPay n’est pas encore relié. Ne pas considérer cette version comme un système de paiement en production.
+Le backend est relié au checkout hébergé SasPay dans le code. Lorsqu’un utilisateur demande Pro, l’email de son compte et un nom dérivé de l’email, ainsi que le montant et la description du paiement, sont transmis à SasPay. Le backend consulte ensuite le statut de session SasPay pour accorder 30 jours d’accès après confirmation PAID/SUCCESS. Le webhook SasPay signé est traité et les métadonnées d’événements (type et identifiant) sont journalisées de manière idempotente. Les clés marchand et secrets restent côté serveur. Les credentials et tests sandbox ne sont pas configurés dans cette session; cette intégration n’est pas encore en production.
 
 ## Conservation et suppression
 Les durées de conservation, la procédure de suppression de compte et le contact responsable restent à définir et à publier avant le lancement commercial. Cette politique est actuellement un document de développement.
