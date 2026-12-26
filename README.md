@@ -1,40 +1,53 @@
 # WebIntel AI
 
-WebIntel AI is a privacy-conscious Chrome extension (Manifest V3) that helps users inspect, summarize, and understand the currently open webpage.
+WebIntel AI est une extension Chrome Manifest V3 pour analyser et exploiter le contenu des pages Web, avec traitement local par défaut et contrôle explicite de l’utilisateur.
 
-## Current MVP (0.2 — branch work in progress)
-- One-click page analysis after explicit user action.
-- Local extraction of readable page text, title, canonical URL, language and word count.
-- Heuristic overview, key points, content type and estimated reading time.
-- Copyable summary and export of analysis as JSON or CSV.
-- Local history of the five most recent analyzed pages, with a clear-history action.
-- Settings page prepared for a future secure backend endpoint.
-- No analytics or provider API secret embedded in the extension.
+## MVP 0.3 — Phase 1 extension
 
-## Install locally
-1. Open Chrome and visit `chrome://extensions`.
-2. Enable **Developer mode**.
-3. Click **Load unpacked** and select this repository folder.
-4. Open a regular website, click the WebIntel AI extension, then click **Analyser la page**.
+- Analyse locale d’une page : titre, URL, langue, nombre de mots, temps de lecture, résumé heuristique et points clés.
+- Copie du résumé et exports JSON/CSV.
+- Historique local des cinq dernières pages, effaçable.
+- Récupération du texte sélectionné dans la page et aperçu local.
+- Extraction de tableaux HTML visibles (limites par table) et exports JSON/CSV.
+- Interface en français, panneaux d’outils et états de fonctionnement.
+- Préparation de l’intégration Chat IA et traduction via backend HTTPS configurable.
+- Permissions d’hôte HTTPS demandées pour le domaine du backend, plutôt que permission hôte générale permanente.
 
-## Project structure
-- `manifest.json`: MV3 extension definition.
-- `popup/`: extension interface, summary, exports and local history.
-- `content/`: page extraction script.
-- `background/`: service worker.
-- `options/`: settings.
+## Installation locale
 
-## Product roadmap aligned with the product flow document
-1. **Extension MVP:** safe local extraction, summaries, copy/export, history.
-2. **Backend foundation:** Node.js API, PostgreSQL, account registration/login and server-side session/token handling.
-3. **Free/Pro entitlements:** quotas and plan status enforced by the backend (not trusted from the extension).
-4. **Remote AI:** backend-mediated AI summaries/classification; explain before sending page content and never expose provider secrets in client code.
-5. **SaaSPay/Mobile Money:** server-created payment requests, provider callback verification, idempotent transaction handling and Pro activation only after confirmed payment.
-6. **User portal and product website:** account, subscription, usage/quota, payment history, help and privacy disclosure.
-7. **Release readiness:** automated checks, permission minimization, production build/package, privacy review, Chrome Web Store listing and staged releases.
+1. Ouvrir `chrome://extensions`.
+2. Activer le mode développeur.
+3. Cliquer sur **Charger l’extension non empaquetée** et choisir le dossier du dépôt.
+4. Ouvrir une page Web standard et lancer WebIntel AI.
 
-## Current limitations
-This branch is still an extension-only MVP. User accounts, online PostgreSQL, remote AI, Free/Pro quota enforcement, SaaSPay checkout, and production hosting are **not implemented yet**. Do not present Pro as purchasable until the server and payment verification flow are completed.
+## Chat IA et traduction — état
 
-## Privacy
-Page contents are accessed only after the user presses Analyze. Analysis is currently local. The extension stores a small recent-analysis history in Chrome local storage on the user's device; it can be cleared from the popup. See [PRIVACY.md](PRIVACY.md).
+L’interface d’appel distant est préparée, avec contrat d’API prévu :
+- `POST /v1/page/chat` — corps JSON `{ question, page: { title, url, content } }`; réponse attendue `{ answer }` (ou `{ message }`).
+- `POST /v1/page/translate` — corps JSON `{ targetLanguage, title, url, content }`; réponse attendue `{ translation }` (ou `{ text }`).
+
+Ces routes backend ne sont pas encore livrées dans cette phase. Chat IA et traduction ne doivent donc pas être présentés comme entièrement opérationnels avant la Phase 2 et des tests de bout en bout. L’aperçu de sélection actuel n’est pas une explication générée par modèle.
+
+## Structure
+
+- `manifest.json` : manifeste MV3 et permissions.
+- `popup/` : interface, analyse, extraction et exports.
+- `content/` : extraction du texte de page.
+- `background/` : service worker.
+- `options/` : configuration backend.
+
+## Feuille de route
+
+1. **Extension** — extraction locale, outils de sélection et tableaux, UI des fonctions distantes (cette phase).
+2. **Backend** — API Node.js, PostgreSQL, authentification, IA, quotas Free/Pro côté serveur.
+3. **Portail Web** — compte, historique complet, collections et abonnement.
+4. **Avancé** — comparateur multi-pages, rapports PDF, mode étudiant, surveillance.
+5. **Commercialisation** — SaaSPay, activation Pro après confirmation de paiement, tests de sécurité et publication Chrome Web Store.
+
+## Confidentialité
+
+L’extension lit la page uniquement après une action utilisateur. Les fonctions locales ne transmettent pas le contenu. Chat IA et traduction transmettent le texte de la page à l’endpoint HTTPS configuré lorsqu’ils sont invoqués. Aucun secret fournisseur ne doit être stocké dans l’extension. Voir [PRIVACY.md](PRIVACY.md).
+
+## Limites connues
+
+Pas de compte utilisateur, backend IA déployé, PostgreSQL, quota Free/Pro, paiement SaaSPay ni portail de production à ce stade.
