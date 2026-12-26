@@ -59,3 +59,15 @@ CREATE TABLE IF NOT EXISTS billing_events (
  processed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  UNIQUE(provider,provider_event_id)
 );
+CREATE TABLE IF NOT EXISTS checkout_payments (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ provider TEXT NOT NULL DEFAULT 'SasPay',
+ external_session_id UUID NOT NULL UNIQUE,
+ amount_xof NUMERIC(12,2) NOT NULL CHECK(amount_xof>0),
+ status TEXT NOT NULL CHECK(status IN ('pending','paid','failed','cancelled','expired')),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ paid_at TIMESTAMPTZ,
+ period_end TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS checkout_payments_user_status_idx ON checkout_payments(user_id,status,created_at DESC);
