@@ -94,12 +94,15 @@ Run locally: `cd portal && npm install && npm run dev`. Set CORS to the local po
 - Portal UI includes both tools and report print-to-PDF through the browser print dialog.
 - Extension opt-in page watch uses Chrome alarms, fetches page HTML approximately hourly, computes local fingerprints and emits a browser notification on detected changes. It requires explicit per-site HTTPS permission and stores watches locally. It works while Chrome is running; it is not a cloud monitor.
 
-## Phase 5 — Commercial launch preparation (payment integration is not yet production-ready)
+## Phase 5 — Commercial launch preparation (SasPay checkout implemented; sandbox validation pending)
 
-- Backend generic HMAC-signed billing webhook contract is scaffolded at `POST /v1/billing/webhook` with event idempotency, subscription records and server-side plan activation.
-- `GET /v1/billing/subscription` returns account subscription status.
-- A provider-specific SaaSPay adapter is deliberately not claimed as completed: its current official signature, event payload, checkout and refund documentation, merchant credentials, and sandbox tests must be provided/verified before binding the generic webhook contract to the provider.
-- Pro status is only set by the server after a signature-verified webhook. Never alter `users.plan` from the extension or portal.
+- SasPay hosted checkout is wired into the backend: `POST /v1/billing/checkout` creates a checkout session on the configured provider sandbox/live endpoint and returns the hosted checkout URL to the portal.
+- The Pro purchase currently grants 30 days and requires manual renewal; automatic recurring subscriptions are not implemented. Price is configured with `SASPAY_PRO_PRICE_XOF` (decimal string).
+- After return to the portal, the backend independently queries `GET /checkout-sessions/{id}/status/`; entitlement is activated only when SasPay returns `status=PAID` and `transaction_status=SUCCESS`. A redirect query alone never grants Pro.
+- Per-user pending checkout reuse is serialized with a PostgreSQL row lock to reduce duplicate sessions.
+- SasPay webhook route verifies HMAC SHA-256 over `timestamp + "." + raw body`, constant-time compares signature, and rejects timestamps older/newer than 300 seconds. Event deliveries are recorded idempotently. It does not grant Pro directly from a webhook event payload; the backend confirms session status with SasPay.
+- Official docs reviewed: [SasPay checkout session create](https://docs.saspay.me/api-reference/payments/checkout-create), [checkout session status](https://docs.saspay.me/api-reference/payments/checkout-status), and [webhook signature guide](https://docs.saspay.me/api-reference/webhooks).
+- Payment code remains pre-production: SasPay merchant credentials, webhook secret, exact portal URL, selected Pro price, and sandbox transaction tests are not configured here.
 
 ### Launch gate checklist
 1. Deploy backend and portal with HTTPS, configure database, CORS, JWT secret, provider AI secret/model and billing webhook secret.
