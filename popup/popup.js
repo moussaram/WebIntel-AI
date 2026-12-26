@@ -1,46 +1,21 @@
-const $ = (id) => document.getElementById(id);
-let latest = null;
-const HISTORY_KEY = "webintelHistory";
-function summarize(text, description) {
-  const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
-  const meaningful = sentences.map(s => s.trim()).filter(s => s.length > 35);
-  const points = [];
-  for (const sentence of meaningful) { const normalized = sentence.replace(/\s+/g, " "); if (!points.some(p => p.toLowerCase() === normalized.toLowerCase())) points.push(normalized); if (points.length >= 5) break; }
-  return { overview: (description || meaningful.slice(0, 2).join(" ") || text.slice(0, 420)).slice(0, 700), points };
-}
-function download(filename, content, type) {
-  const blob = new Blob([content], {type}); const url = URL.createObjectURL(blob);
-  const a = document.createElement("a"); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url);
-}
-function safeFilename(name) { return (name || "webintel-analysis").normalize("NFKD").replace(/[^a-z0-9-_]+/gi, "-").replace(/^-|-$/g, "").slice(0, 60) || "webintel-analysis"; }
-function csvCell(value) { return '"' + String(value ?? "").replace(/"/g, '""') + '"'; }
-function renderHistory(items) {
-  const list = $("history-list"); list.replaceChildren();
-  items.slice(0,5).forEach(item => { const li=document.createElement("li"); const label=document.createElement("span"); label.textContent=item.title; const date=document.createElement("small"); date.textContent=new Date(item.at).toLocaleString(); li.append(label,date); list.append(li); });
-  if (!items.length) { const li=document.createElement("li"); li.textContent="Aucune analyse enregistrée."; list.append(li); }
-}
-async function loadHistory() { const data=await chrome.storage.local.get({[HISTORY_KEY]:[]}); renderHistory(data[HISTORY_KEY]); }
-$("settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
-$("analyze").addEventListener("click", async () => {
- const button=$("analyze"); button.disabled=true; $("status").textContent="Lecture locale de la page…";
- try {
-  const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
-  if (!tab?.id || !tab.url || /^(chrome|chrome-extension|edge|about|file):/.test(tab.url)) throw new Error("Cette page du navigateur ne peut pas être analysée. Ouvrez un site web classique.");
-  const [{result}]=await chrome.scripting.executeScript({target:{tabId:tab.id},files:["content/extract.js"]});
-  if (!result?.text || result.text.length<40) throw new Error("Pas assez de texte lisible sur cette page.");
-  const brief=summarize(result.text,result.description); const minutes=Math.max(1,Math.ceil(result.wordCount/220));
-  const type=/\b(article|blog|news|story)\b/i.test(result.title+" "+result.text.slice(0,500))?"Article":"Page web";
-  latest={title:result.title||result.host,url:result.url,host:result.host,language:result.language,wordCount:result.wordCount,readingMinutes:minutes,type,overview:brief.overview,points:brief.points,extractedText:result.text,analyzedAt:new Date().toISOString()};
-  $("page-title").textContent=latest.title; $("page-url").textContent=latest.url; $("type").textContent=type; $("words").textContent=result.wordCount.toLocaleString(); $("reading").textContent=minutes+" min"; $("language").textContent=result.language==="unknown"?"Inconnue":result.language.toUpperCase(); $("overview").textContent=brief.overview;
-  $("points").replaceChildren(...brief.points.map(point=>{const li=document.createElement("li");li.textContent=point;return li;}));
-  if(!brief.points.length){const li=document.createElement("li");li.textContent="Aucun point clé distinct n'a été extrait."; $("points").append(li);}
-  const data=await chrome.storage.local.get({[HISTORY_KEY]:[]}); const history=[{title:latest.title,url:latest.url,at:latest.analyzedAt,wordCount:latest.wordCount},...data[HISTORY_KEY].filter(x=>x.url!==latest.url)].slice(0,5);
-  await chrome.storage.local.set({[HISTORY_KEY]:history}); renderHistory(history);
-  $("results").classList.remove("hidden"); $("status").textContent="Analyse terminée · traitement sur cet appareil";
- } catch(error){$("status").textContent=error?.message||"Impossible d'analyser cette page.";} finally{button.disabled=false;}
-});
-$("copy").addEventListener("click",async()=>{if(!latest)return;const text=[latest.title,"URL : "+latest.url,"Résumé : "+latest.overview,"Points clés:",...latest.points.map(p=>"• "+p)].join("\n");try{await navigator.clipboard.writeText(text);$("status").textContent="Résumé copié.";}catch{$("status").textContent="Accès au presse-papiers indisponible.";}});
-$("export-json").addEventListener("click",()=>{if(latest)download(safeFilename(latest.title)+".json",JSON.stringify(latest,null,2),"application/json");});
-$("export-csv").addEventListener("click",()=>{if(!latest)return;const rows=[["Titre","URL","Résumé","Point clé"],...latest.points.map(p=>[latest.title,latest.url,latest.overview,p])];download(safeFilename(latest.title)+".csv","\uFEFF"+rows.map(row=>row.map(csvCell).join(";")).join("\r\n"),"text/csv;charset=utf-8");});
-$("clear-history").addEventListener("click",async()=>{await chrome.storage.local.set({[HISTORY_KEY]:[]});renderHistory([]);$("history-status").textContent="Historique supprimé de cet appareil.";});
-loadHistory();
+const $=id=>document.getElementById(id);let latest=null,tables=[];const H="webintelHistory";
+function brief(t,d){const s=(t.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[]).map(x=>x.trim()).filter(x=>x.length>35);return{overview:(d||s.slice(0,2).join(" ")||t.slice(0,420)).slice(0,700),points:[...new Set(s)].slice(0,5)}}
+function dl(n,c,m){const u=URL.createObjectURL(new Blob([c],{type:m})),a=document.createElement("a");a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+const cell=v=>'"'+String(v??"").replace(/"/g,'""')+'"',fname=s=>(s||"webintel").normalize("NFKD").replace(/[^a-z0-9-_]+/gi,"-").slice(0,60)||"webintel";
+function hist(items){const l=$("history-list");l.replaceChildren();items.slice(0,5).forEach(x=>{const li=document.createElement("li"),s=document.createElement("span"),d=document.createElement("small");s.textContent=x.title;d.textContent=new Date(x.at).toLocaleString();li.append(s,d);l.append(li)});if(!items.length){const li=document.createElement("li");li.textContent="Aucune analyse enregistrée.";l.append(li)}}
+async function loadHist(){const d=await chrome.storage.local.get({[H]:[]});hist(d[H])}
+async function page(){const[t]=await chrome.tabs.query({active:true,currentWindow:true});if(!t?.id||!t.url||/^(chrome|chrome-extension|edge|about|file):/.test(t.url))throw Error("Cette page du navigateur ne peut pas être analysée.");const[{result}]=await chrome.scripting.executeScript({target:{tabId:t.id},files:["content/extract.js"]});if(!result?.text||result.text.length<40)throw Error("Pas assez de texte lisible.");return result}
+async function backend(){const{backendEndpoint=""}=await chrome.storage.local.get({backendEndpoint:""});if(!backendEndpoint)throw Error("Backend IA non configuré. Définissez son URL HTTPS dans Paramètres.");return backendEndpoint.replace(/\/+$/,"")}
+$("settings").onclick=()=>chrome.runtime.openOptionsPage();
+$("analyze").onclick=async()=>{const b=$("analyze");b.disabled=true;$("status").textContent="Lecture locale…";try{const r=await page(),s=brief(r.text,r.description),min=Math.max(1,Math.ceil(r.wordCount/220)),type=/\b(article|blog|news|story)\b/i.test(r.title+" "+r.text.slice(0,500))?"Article":"Page web";latest={title:r.title||r.host,url:r.url,host:r.host,language:r.language,wordCount:r.wordCount,readingMinutes:min,type,overview:s.overview,points:s.points,extractedText:r.text,analyzedAt:new Date().toISOString()};$("page-title").textContent=latest.title;$("page-url").textContent=latest.url;$("type").textContent=type;$("words").textContent=r.wordCount.toLocaleString();$("reading").textContent=min+" min";$("language").textContent=r.language==="unknown"?"Inconnue":r.language.toUpperCase();$("overview").textContent=s.overview;$("points").replaceChildren(...s.points.map(p=>{const li=document.createElement("li");li.textContent=p;return li}));if(!s.points.length){const li=document.createElement("li");li.textContent="Aucun point clé distinct."; $("points").append(li)}const d=await chrome.storage.local.get({[H]:[]}),hs=[{title:latest.title,url:latest.url,at:latest.analyzedAt,wordCount:latest.wordCount},...d[H].filter(x=>x.url!==latest.url)].slice(0,5);await chrome.storage.local.set({[H]:hs});hist(hs);$("results").classList.remove("hidden");$("status").textContent="Analyse terminée · traitement local"}catch(e){$("status").textContent=e.message||"Erreur d’analyse"}finally{b.disabled=false}};
+$("copy").onclick=async()=>{if(!latest)return;try{await navigator.clipboard.writeText([latest.title,"URL : "+latest.url,"Résumé : "+latest.overview,"Points clés:",...latest.points.map(p=>"• "+p)].join("\n"));$("status").textContent="Résumé copié"}catch{$("status").textContent="Presse-papiers indisponible"}};
+$("export-json").onclick=()=>latest&&dl(fname(latest.title)+".json",JSON.stringify(latest,null,2),"application/json");
+$("export-csv").onclick=()=>{if(!latest)return;const rows=[["Titre","URL","Résumé","Point clé"],...latest.points.map(p=>[latest.title,latest.url,latest.overview,p])];dl(fname(latest.title)+".csv","\uFEFF"+rows.map(r=>r.map(cell).join(";")).join("\r\n"),"text/csv;charset=utf-8")};
+$("clear-history").onclick=async()=>{await chrome.storage.local.set({[H]:[]});hist([]);$("history-status").textContent="Historique effacé de cet appareil."};
+$("get-selection").onclick=async()=>{try{const[t]=await chrome.tabs.query({active:true,currentWindow:true}),[{result}]=await chrome.scripting.executeScript({target:{tabId:t.id},func:()=>window.getSelection()?.toString().trim()||""});if(!result)throw Error("Sélectionnez d’abord un texte dans la page.");$("selection-result").textContent="Sélection ("+result.split(/\s+/).length+" mots) :\n"+result.slice(0,5000)+"\n\nAperçu d’explication locale :\n"+result.replace(/\s+/g," ").slice(0,700)+(result.length>700?"…":"")}catch(e){$("selection-result").textContent=e.message}};
+$("extract-tables").onclick=async()=>{const b=$("extract-tables");b.disabled=true;try{const[t]=await chrome.tabs.query({active:true,currentWindow:true}),[{result}]=await chrome.scripting.executeScript({target:{tabId:t.id},func:()=>Array.from(document.querySelectorAll("table")).filter(x=>{const r=x.getBoundingClientRect();return r.width&&r.height}).slice(0,50).map((x,i)=>({index:i+1,caption:x.caption?.innerText?.trim()||"",rows:Array.from(x.rows).slice(0,500).map(row=>Array.from(row.cells).map(c=>(c.innerText||c.textContent||"").trim().replace(/\s+/g," ").slice(0,2000)))}))});tables=result||[];$("tables-json").disabled=!tables.length;$("tables-csv").disabled=!tables.length;$("tables-result").textContent=tables.length?tables.length+" tableau(x) extraits. Aperçu : "+JSON.stringify(tables[0]).slice(0,1000):"Aucun tableau HTML visible trouvé."}catch(e){$("tables-result").textContent=e.message}finally{b.disabled=false}};
+$("tables-json").onclick=()=>tables.length&&dl("webintel-tables.json",JSON.stringify(tables,null,2),"application/json");
+$("tables-csv").onclick=()=>{if(!tables.length)return;const rows=[];tables.forEach(t=>{rows.push(["Tableau "+t.index,t.caption],...t.rows,[])});dl("webintel-tables.csv","\uFEFF"+rows.map(r=>r.map(cell).join(";")).join("\r\n"),"text/csv;charset=utf-8")};
+$("chat-send").onclick=async()=>{const q=$("chat-question").value.trim();if(!q){$("chat-result").textContent="Saisissez une question.";return}const b=$("chat-send");b.disabled=true;try{const p=latest||await page(),ep=await backend(),r=await fetch(ep+"/v1/page/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q,page:{title:p.title,url:p.url,content:p.text}})});if(!r.ok)throw Error("HTTP "+r.status+" : la route backend /v1/page/chat doit être déployée.");const d=await r.json();$("chat-result").textContent=d.answer||d.message||"Réponse backend non reconnue."}catch(e){$("chat-result").textContent=e.message}finally{b.disabled=false}};
+$("translate").onclick=async()=>{const b=$("translate");b.disabled=true;try{const p=latest||await page(),ep=await backend(),r=await fetch(ep+"/v1/page/translate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({targetLanguage:$("target-language").value,title:p.title,url:p.url,content:p.text})});if(!r.ok)throw Error("HTTP "+r.status+" : la route backend /v1/page/translate doit être déployée.");const d=await r.json();$("translation-result").textContent=d.translation||d.text||"Réponse de traduction non reconnue."}catch(e){$("translation-result").textContent=e.message}finally{b.disabled=false}};
+loadHist();
