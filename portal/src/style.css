@@ -4,3 +4,6 @@
 @media print{body{background:white!important;color:#111!important}.top,.welcome,.metrics,.section-head,.content-grid,.bottom-note,.alert,.notice,.advanced-columns,.report-actions{display:none!important}.shell{max-width:none;padding:0}.advanced-panel{border:0;background:white;padding:0}.report-output{display:block!important;border:0;margin:0;padding:0}.report-output pre{background:white!important;color:#111!important;max-height:none;overflow:visible;font-size:10pt;border:0;padding:0;white-space:pre-wrap}.report-output:before{content:"WebIntel AI — Rapport";display:block;font-size:20pt;font-weight:bold;margin-bottom:15pt}}
 
 .metrics{grid-template-columns:repeat(5,minmax(0,1fr))}@media(max-width:1000px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:600px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.pricing-panel{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:16px 0;background:linear-gradient(120deg,#201d45,#111c30);border-color:#3a3765}.pricing-panel h2{margin:5px 0;font-size:17px}.pricing-panel p{max-width:650px;color:#aab8d0;font-size:11px;line-height:1.6;margin:6px 0}.pricing-panel small{color:#7e90af;font-size:10px}.pricing-panel button{white-space:nowrap}
+@media(max-width:600px){.pricing-panel{align-items:flex-start;flex-direction:column}}
