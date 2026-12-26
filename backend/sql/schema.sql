@@ -40,3 +40,22 @@ CREATE TABLE IF NOT EXISTS collection_items (
  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  PRIMARY KEY(collection_id,analysis_id)
 );
+CREATE TABLE IF NOT EXISTS subscriptions (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ provider TEXT NOT NULL,
+ external_subscription_id TEXT NOT NULL UNIQUE,
+ status TEXT NOT NULL CHECK(status IN ('active','cancelled','expired','pending')),
+ current_period_end TIMESTAMPTZ,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS subscriptions_user_status_idx ON subscriptions(user_id,status);
+CREATE TABLE IF NOT EXISTS billing_events (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ provider TEXT NOT NULL,
+ provider_event_id TEXT NOT NULL,
+ event_type TEXT NOT NULL,
+ processed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ UNIQUE(provider,provider_event_id)
+);
