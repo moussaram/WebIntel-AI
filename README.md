@@ -92,7 +92,7 @@ Run locally: `cd portal && npm install && npm run dev`. Set CORS to the local po
 - Multi-page comparison endpoint `POST /v1/page/compare` accepts exactly two page source texts.
 - Student material endpoint `POST /v1/page/study` generates flashcards and quiz content from supplied course text.
 - Portal UI includes both tools and report print-to-PDF through the browser print dialog.
-- Extension opt-in page watch uses Chrome alarms, fetches page HTML approximately hourly, computes local fingerprints and emits a browser notification on detected changes. It requires explicit per-site HTTPS permission and stores watches locally. It works while Chrome is running; it is not a cloud monitor.
+- Extension opt-in page watch uses Chrome alarms, fetches page HTML approximately hourly, computes local fingerprints and emits a browser notification on detected changes. It requires explicit per-site HTTPS permission and stores watches locally. It works while Chrome is running; it is not a cloud monitor. The monitor compares the fetched public HTML response without cookies (not a rendered JavaScript DOM), so dynamic or login-protected page changes may not be detected.
 
 ## Phase 5 — Commercial launch preparation (SasPay checkout implemented; sandbox validation pending)
 
