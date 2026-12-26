@@ -1,13 +1,15 @@
 {
   "manifest_version": 3,
   "name": "WebIntel AI",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Understand, summarize, and inspect webpages with AI-ready tools.",
   "permissions": [
     "activeTab",
     "storage",
     "scripting",
-    "clipboardWrite"
+    "clipboardWrite",
+    "alarms",
+    "notifications"
   ],
   "action": {
     "default_title": "WebIntel AI",
