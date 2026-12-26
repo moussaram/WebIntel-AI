@@ -16,3 +16,14 @@ Aucune télémétrie ou publicité n’est implémentée dans cette version.
 
 ## Contact
 Une adresse de contact sera publiée avant la distribution publique sur le Chrome Web Store.
+## Comptes, bibliothèque et abonnement
+L’API conserve email et hash du mot de passe, quota mensuel, analyses sauvegardées, collections et métadonnées d’abonnement dans PostgreSQL. Les entrées sont associées au compte authentifié. Le portail de développement conserve le jeton de session dans localStorage du navigateur; cette approche doit être revue avant production.
+
+## Veille Web de l’extension
+Les URL surveillées et empreintes de contenu sont stockées localement dans Chrome. Les vérifications périodiques se produisent environ toutes les heures pendant que Chrome fonctionne, après permission explicite pour le site. Une notification est générée localement en cas de changement détecté. Le texte des pages surveillées n’est pas envoyé au backend par cette fonction.
+
+## Paiement
+La route webhook générique de développement traite uniquement des événements signés avec une clé configurée. Le fournisseur SaaSPay n’est pas encore relié. Ne pas considérer cette version comme un système de paiement en production.
+
+## Conservation et suppression
+Les durées de conservation, la procédure de suppression de compte et le contact responsable restent à définir et à publier avant le lancement commercial. Cette politique est actuellement un document de développement.
