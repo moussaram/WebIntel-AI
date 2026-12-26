@@ -26,7 +26,7 @@ L’interface d’appel distant est préparée, avec contrat d’API prévu :
 - `POST /v1/page/chat` — corps JSON `{ question, page: { title, url, content } }`; réponse attendue `{ answer }` (ou `{ message }`).
 - `POST /v1/page/translate` — corps JSON `{ targetLanguage, title, url, content }`; réponse attendue `{ translation }` (ou `{ text }`).
 
-Ces routes backend ne sont pas encore livrées dans cette phase. Chat IA et traduction ne doivent donc pas être présentés comme entièrement opérationnels avant la Phase 2 et des tests de bout en bout. L’aperçu de sélection actuel n’est pas une explication générée par modèle.
+Les routes sont maintenant présentes dans `backend/` et l’extension les appelle avec un JWT. Leur fonctionnement end-to-end reste à valider avec le backend déployé, la base PostgreSQL et les credentials du fournisseur IA. L’aperçu de sélection actuel n’est pas une explication générée par modèle.
 
 ## Structure
 
@@ -34,7 +34,7 @@ Ces routes backend ne sont pas encore livrées dans cette phase. Chat IA et trad
 - `popup/` : interface, analyse, extraction et exports.
 - `content/` : extraction du texte de page.
 - `background/` : service worker.
-- `options/` : configuration backend.
+- `options/` : configuration backend et compte.\n- `backend/` : API Node.js, authentification, quotas, bibliothèque, IA et SasPay.\n- `portal/` : dashboard React/Vite, collections, outils avancés et checkout Pro.\n- `icons/` : icône d’extension/notifications.
 
 ## Feuille de route
 
@@ -50,7 +50,7 @@ L’extension lit la page uniquement après une action utilisateur. Les fonction
 
 ## Limites connues
 
-Pas de compte utilisateur, backend IA déployé, PostgreSQL, quota Free/Pro, paiement SaaSPay ni portail de production à ce stade.
+Le code des comptes, backend IA, PostgreSQL schema, quotas, portail et SasPay checkout existe, mais rien n’est déployé en production. Il reste à configurer les secrets et le prix Pro, appliquer le SQL, effectuer les tests sandbox, obtenir CI verte, tester Chrome réellement et faire une revue sécurité.
 
 ## Phase 2 — Backend API (implemented; deployment and live tests pending)
 
@@ -74,7 +74,7 @@ Run `backend/sql/schema.sql` against PostgreSQL. Usage quota is reserved atomica
 4. From `backend/`: `npm install`, then `npm start`.
 5. Set backend URL in extension Options, register/login, then test Chat and Translation.
 
-Never expose `AI_API_KEY` to the browser or extension. Pro role must only be activated after server-side verification of a payment webhook; the payment provider webhook is not implemented yet.
+Never expose `AI_API_KEY` or `SASPAY_API_KEY` to the browser or extension. Pro access is activated only after the backend independently verifies the checkout status with SasPay.
 
 GitHub Actions workflow checks JS syntax and runs quota unit tests on pushes/PRs. CI result is pending a workflow execution.
 
