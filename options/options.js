@@ -1,16 +1,8 @@
-const endpoint = document.getElementById("endpoint");
-const status = document.getElementById("status");
-chrome.storage.local.get({ backendEndpoint: "" }, (settings) => { endpoint.value = settings.backendEndpoint; });
-document.getElementById("save").addEventListener("click", () => {
-  const value = endpoint.value.trim();
-  if (value) {
-    try {
-      const parsed = new URL(value);
-      if (parsed.protocol !== "https:") throw new Error("HTTPS required");
-    } catch {
-      status.textContent = "Please enter a valid HTTPS endpoint.";
-      return;
-    }
-  }
-  chrome.storage.local.set({ backendEndpoint: value }, () => { status.textContent = "Settings saved on this device."; });
+const endpoint=document.getElementById("endpoint"),status=document.getElementById("status");
+chrome.storage.local.get({backendEndpoint:""},s=>endpoint.value=s.backendEndpoint);
+document.getElementById("save").addEventListener("click",async()=>{
+ const value=endpoint.value.trim();let origin="";
+ if(value){try{const u=new URL(value);if(u.protocol!=="https:")throw Error();origin=u.origin}catch{status.textContent="Veuillez saisir une URL HTTPS valide.";return}}
+ if(origin){try{const granted=await chrome.permissions.request({origins:[origin+"/*"]});if(!granted){status.textContent="Autorisation d’accès à ce domaine refusée. Endpoint non enregistré.";return}}catch(e){status.textContent="Impossible de demander l’autorisation : "+e.message;return}}
+ chrome.storage.local.set({backendEndpoint:value},()=>{status.textContent="Configuration enregistrée localement. Les routes IA doivent être déployées sur le backend.";});
 });
