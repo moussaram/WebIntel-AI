@@ -77,3 +77,34 @@ Run `backend/sql/schema.sql` against PostgreSQL. Usage quota is reserved atomica
 Never expose `AI_API_KEY` to the browser or extension. Pro role must only be activated after server-side verification of a payment webhook; the payment provider webhook is not implemented yet.
 
 GitHub Actions workflow checks JS syntax and runs quota unit tests on pushes/PRs. CI result is pending a workflow execution.
+
+
+## Phase 3 — Web portal (implementation included; build pending CI)
+
+A React/Vite portal in `portal/` provides account register/login, plan and quota cards, saved analysis library, collection creation, adding analyses to collections, deleting records, and subscription status. The protected backend library endpoints are user-scoped:
+- `GET/POST /v1/library/analyses`, `DELETE /v1/library/analyses/:id`
+- `GET/POST /v1/library/collections`, `POST /v1/library/collections/:id/items`, `DELETE /v1/library/collections/:id`
+
+Run locally: `cd portal && npm install && npm run dev`. Set CORS to the local portal origin. This initial portal stores its JWT in browser localStorage; production hardening should move authentication to secure HttpOnly cookies or use a carefully reviewed token lifecycle.
+
+## Phase 4 — Advanced research tools (implemented; AI/live tests pending)
+
+- Multi-page comparison endpoint `POST /v1/page/compare` accepts exactly two page source texts.
+- Student material endpoint `POST /v1/page/study` generates flashcards and quiz content from supplied course text.
+- Portal UI includes both tools and report print-to-PDF through the browser print dialog.
+- Extension opt-in page watch uses Chrome alarms, fetches page HTML approximately hourly, computes local fingerprints and emits a browser notification on detected changes. It requires explicit per-site HTTPS permission and stores watches locally. It works while Chrome is running; it is not a cloud monitor.
+
+## Phase 5 — Commercial launch preparation (payment integration is not yet production-ready)
+
+- Backend generic HMAC-signed billing webhook contract is scaffolded at `POST /v1/billing/webhook` with event idempotency, subscription records and server-side plan activation.
+- `GET /v1/billing/subscription` returns account subscription status.
+- A provider-specific SaaSPay adapter is deliberately not claimed as completed: its current official signature, event payload, checkout and refund documentation, merchant credentials, and sandbox tests must be provided/verified before binding the generic webhook contract to the provider.
+- Pro status is only set by the server after a signature-verified webhook. Never alter `users.plan` from the extension or portal.
+
+### Launch gate checklist
+1. Deploy backend and portal with HTTPS, configure database, CORS, JWT secret, provider AI secret/model and billing webhook secret.
+2. Apply the complete `backend/sql/schema.sql` on PostgreSQL.
+3. Confirm provider-specific payment adapter and test sandbox event signatures/idempotency/cancellation/refund.
+4. Run GitHub Actions to green, backend API tests, extension functional tests in Chrome, and portal build.
+5. Conduct security review (auth, rate limiting, SSRF policy for future server-side URL fetches, data retention, privacy policy, account deletion).
+6. Complete contact/support, terms, privacy notice and Chrome Web Store listing before public release.
