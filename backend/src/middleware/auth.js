@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken";
 import { pool } from "../db.js";
 export async function requireAuth(req,res,next){
- const header=req.get("authorization")||"",match=header.match(/^Bearer\\s+(.+)$/i);
+ const header=req.get("authorization")||"",match=header.match(/^Bearer\s+(.+)$/i);
  if(!match)return res.status(401).json({error:"auth_required"});
  try{
   const claims=jwt.verify(match[1],process.env.JWT_SECRET,{issuer:"webintel-ai",audience:"webintel-ai-users"});
