@@ -1,0 +1,25 @@
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+import rateLimit from "express-rate-limit";
+import { z } from "zod";
+import { pool } from "./db.js";
+import authRoutes from "./routes/auth.js";
+import pageRoutes from "./routes/page.js";
+import { requireAuth } from "./middleware/auth.js";
+import { getUsage } from "./lib/quotas.js";
+const app=express();
+app.disable("x-powered-by");app.set("trust proxy",process.env.TRUST_PROXY==="1"?1:false);
+const origins=(process.env.CORS_ORIGINS||"http://localhost:3000").split(",").map(x=>x.trim()).filter(Boolean);
+app.use(cors({origin(origin,cb){if(!origin||origins.includes(origin))return cb(null,true);return cb(new Error("Origin not allowed by CORS"));},methods:["GET","POST"],allowedHeaders:["Content-Type","Authorization"]}));
+app.use(express.json({limit:"256kb",strict:true}));
+app.use(rateLimit({windowMs:15*60*1000,limit:120,standardHeaders:"draft-7",legacyHeaders:false}));
+app.get("/health",async(_req,res)=>{try{await pool.query("SELECT 1");res.json({status:"ok",database:"connected"});}catch{res.status(503).json({status:"unavailable",database:"disconnected"});}});
+app.use("/v1/auth",rateLimit({windowMs:15*60*1000,limit:20,standardHeaders:"draft-7",legacyHeaders:false}),authRoutes);
+app.use("/v1/page",rateLimit({windowMs:60*1000,limit:20,standardHeaders:"draft-7",legacyHeaders:false}),pageRoutes);
+app.get("/v1/account/usage",requireAuth,async(req,res,next)=>{try{res.json(await getUsage(req.user.id,req.user.plan));}catch(e){next(e);}});
+app.use((err,req,res,_next)=>{if(err instanceof z.ZodError)return res.status(400).json({error:"invalid_input"});if(err.name==="PayloadTooLargeError")return res.status(413).json({error:"payload_too_large"});const status=Number(err.status);if(status===401||status===429||status===502||status===503)return res.status(status).json({error:status===503?"service_unavailable":status===502?"ai_provider_error":"request_failed"});console.error("API error",err.message);return res.status(500).json({error:"internal_server_error"});});
+const port=Number(process.env.PORT||8787);const server=app.listen(port,()=>console.info("WebIntel API listening on",port));
+async function shutdown(){server.close(async()=>{await pool.end();process.exit(0);});}
+process.on("SIGTERM",shutdown);process.on("SIGINT",shutdown);
+export default app;
