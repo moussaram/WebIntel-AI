@@ -1,0 +1,34 @@
+name: WebIntel AI validation
+on:
+  push:
+    branches: [main, feat/document-aligned-enhancements]
+  pull_request:
+    branches: [main]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check extension JavaScript syntax
+        run: |
+          node --check popup/popup.js
+          node --check options/options.js
+          node --check content/extract.js
+          node --check background/service-worker.js
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm install
+      - name: Check backend syntax
+        run: |
+          node --check backend/src/server.js
+          node --check backend/src/routes/auth.js
+          node --check backend/src/routes/page.js
+          node --check backend/src/middleware/auth.js
+          node --check backend/src/lib/ai.js
+          node --check backend/src/lib/quotas.js
+      - name: Run backend unit tests
+        working-directory: backend
+        run: npm test
