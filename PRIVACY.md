@@ -1,13 +1,18 @@
-# Privacy Policy — WebIntel AI (MVP)
+# Politique de confidentialité — WebIntel AI (MVP)
 
-## Data processing
-WebIntel AI accesses the active tab's page content only after the user explicitly presses **Analyze page**. The MVP performs its analysis locally in the browser.
+## Accès au contenu
+WebIntel AI accède au contenu de l’onglet actif après une action explicite (analyse, récupération de sélection, extraction de tableaux).
 
-## Collection and transmission
-This MVP does not include analytics, account collection, advertising, or remote transmission of page content. Settings are stored locally using Chrome storage.
+## Traitement local
+Résumé heuristique, sélection et extraction des tableaux sont effectués localement dans le navigateur. L’historique des cinq dernières analyses et les paramètres sont conservés dans Chrome local storage et peuvent être effacés.
 
-## Future functionality
-If a future release adds remote AI processing, the extension will disclose what content is sent, to which service, and for what purpose before that functionality is enabled. Provider credentials will be handled by a backend and not embedded in the extension.
+## Fonctions distantes
+Lorsque l’utilisateur invoque Chat IA ou Traduction, le texte de la page (avec son titre et son URL) est envoyé à l’endpoint HTTPS du backend qu’il a configuré. L’extension sollicite une permission Chrome limitée au domaine configuré. Les requêtes distantes ne sont pas lancées automatiquement.
+
+Le backend doit expliquer ses propres traitements, durées de conservation et prestataires IA. WebIntel AI ne stocke pas de clé secrète fournisseur dans le code de l’extension.
+
+## Collecte
+Aucune télémétrie ou publicité n’est implémentée dans cette version.
 
 ## Contact
-A contact address will be published before public Chrome Web Store distribution.
+Une adresse de contact sera publiée avant la distribution publique sur le Chrome Web Store.
