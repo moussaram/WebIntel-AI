@@ -16,3 +16,27 @@ CREATE TABLE IF NOT EXISTS monthly_usage (
 CREATE INDEX IF NOT EXISTS monthly_usage_month_idx ON monthly_usage(month_key);
 -- Subscription/payment activation must be performed only by a verified server-side payment webhook.
 -- Do not update users.plan from client requests.
+CREATE TABLE IF NOT EXISTS saved_analyses (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ title TEXT NOT NULL,
+ url TEXT NOT NULL,
+ summary TEXT NOT NULL,
+ content_type TEXT NOT NULL DEFAULT 'webpage',
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS saved_analyses_user_created_idx ON saved_analyses(user_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS collections (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+ description TEXT NOT NULL DEFAULT '',
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ UNIQUE(user_id,name)
+);
+CREATE TABLE IF NOT EXISTS collection_items (
+ collection_id UUID NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+ analysis_id UUID NOT NULL REFERENCES saved_analyses(id) ON DELETE CASCADE,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY(collection_id,analysis_id)
+);
