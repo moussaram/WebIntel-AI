@@ -100,12 +100,22 @@ app.post('/api/analyses',auth,async (req,res)=>{
   try {
     const plan=await activePlan(req.user.id);
     const limit=plans[plan].quota;
-    const {rows}=await pool.query("SELECT count(*)::int AS used FROM analyses WHERE user_id=$1 AND created_at >= date_trunc('month',now())",[req.user.id]);
-    if (rows[0].used>=limit) return res.status(429).json({error:'Quota mensuel atteint.',code:'QUOTA_EXCEEDED',plan,limit,used:rows[0].used,upgradeUrl:'/pricing'});
+    const reservation=await pool.connect();
+    let reservedId=null, used=0;
+    try {
+      await reservation.query('BEGIN');
+      await reservation.query('SELECT pg_advisory_xact_lock(hashtext($1))',[req.user.id]);
+      const counted=await reservation.query("SELECT count(*)::int AS used FROM analyses WHERE user_id=$1 AND created_at >= date_trunc('month',now())",[req.user.id]);
+      used=counted.rows[0].used;
+      if(used>=limit){await reservation.query('ROLLBACK');return res.status(429).json({error:'Quota mensuel atteint.',code:'QUOTA_EXCEEDED',plan,limit,used,upgradeUrl:'/pricing'});}
+      const held=await reservation.query("INSERT INTO analyses(user_id,page_url,page_title,result) VALUES($1,$2,$3,$4) RETURNING id,created_at",[req.user.id,parsed.data.url,parsed.data.title,JSON.stringify({state:'processing'})]);
+      reservedId=held.rows[0].id;
+      await reservation.query('COMMIT');
+    }catch(e){await reservation.query('ROLLBACK');throw e;}finally{reservation.release();}
     const result=await aiAnalyze(parsed.data.text,parsed.data.title);
-    const saved=await pool.query('INSERT INTO analyses(user_id,page_url,page_title,result) VALUES($1,$2,$3,$4) RETURNING id,created_at',[req.user.id,parsed.data.url,parsed.data.title,JSON.stringify(result)]);
-    res.status(201).json({analysis:{...saved.rows[0],result},usage:{used:rows[0].used+1,limit,remaining:Math.max(0,limit-rows[0].used-1)}});
-  } catch(e) { res.status(502).json({error:e.message || 'Analyse impossible.'}); }
+    const saved=await pool.query('UPDATE analyses SET result=$1 WHERE id=$2 AND user_id=$3 RETURNING id,created_at',[JSON.stringify(result),reservedId,req.user.id]);
+    res.status(201).json({analysis:{...saved.rows[0],result},usage:{used:used+1,limit,remaining:Math.max(0,limit-used-1)}});
+  } catch(e) { if(reservedId)await pool.query('DELETE FROM analyses WHERE id=$1 AND user_id=$2 AND result->>\'state\'=\'processing\'',[reservedId,req.user.id]).catch(()=>{});res.status(502).json({error:e.message || 'Analyse impossible.'}); }
 });
 app.get('/api/analyses',auth,async (req,res)=>{
   const limit=Math.min(100,Math.max(1,Number(req.query.limit)||25));
