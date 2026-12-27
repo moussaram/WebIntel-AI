@@ -33,13 +33,16 @@ async function generateWithGoogle(messages, { temperature, maxOutputTokens }) {
   }
 
   const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
-    + encodeURIComponent(model()) + ":generateContent?key=" + encodeURIComponent(apiKey());
+    + encodeURIComponent(model()) + ":generateContent";
 
   let response;
   try {
     response = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey()
+      },
       body: JSON.stringify(requestBody),
       signal: AbortSignal.timeout(45000)
     });

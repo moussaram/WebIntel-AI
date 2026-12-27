@@ -38,7 +38,7 @@ test("Google AI Studio request maps system/user roles and returns candidate text
 
   assert.equal(answer, "Gemini answer");
   assert.match(captured.url, /models\/gemini-test:generateContent/);
-  assert.match(captured.url, /key=test-key/);
+  assert.equal(captured.options.headers["x-goog-api-key"], "test-key");
   assert.deepEqual(captured.body.systemInstruction.parts, [{ text: "system instruction" }]);
   assert.deepEqual(captured.body.contents.map((item) => item.role), ["user", "model"]);
   assert.equal(captured.body.generationConfig.temperature, 0.1);
