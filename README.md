@@ -9,6 +9,13 @@ WebIntel AI is a privacy-conscious Chrome extension (Manifest V3) that helps use
 - Options page for configuring a future AI endpoint.
 - No analytics, no automatic page collection, and no API key embedded in the extension.
 
+## Data tools (0.2)
+- Tables, lists and repeated cards: CSV, copy, Google Sheets (see `google-apps-script.gs`), Airtable.
+- Price and stock tracking with notifications (every 6 hours; needs JSON-LD or price meta tags).
+- Reviews from the current page or a link, with a local summary.
+- Business leads (name, website, phone) from directories that allow extraction.
+- SEO audit: title, meta, headings, links, images.
+
 ## Install locally
 1. Open Chrome and visit `chrome://extensions`.
 2. Enable **Developer mode**.

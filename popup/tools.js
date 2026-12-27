@@ -1,0 +1,165 @@
+import { productFromHtml } from "../lib/product.js";
+import { download, toTsv, sendToWebhook, sendToAirtable } from "../lib/export.js";
+
+const $ = id => document.getElementById(id);
+const say = message => { $("tool-status").textContent = message; };
+let current = null; // { name, rows }
+let found = [];
+
+async function activeTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id || !/^https?:/.test(tab.url || "")) throw new Error("Open a regular website first.");
+  return tab;
+}
+
+async function scrape(tabId, method) {
+  await chrome.scripting.executeScript({ target: { tabId }, files: ["content/scrape.js"] });
+  const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: m => globalThis.__webintel[m](), args: [method] });
+  return result;
+}
+
+function show(name, rows) {
+  current = rows.length > 1 ? { name, rows } : null;
+  $("export").classList.toggle("hidden", !current);
+  $("preview").replaceChildren(...(current ? rows.slice(0, 6) : []).map(r => {
+    const tr = document.createElement("tr");
+    tr.append(...r.map(c => { const td = document.createElement("td"); td.textContent = String(c).slice(0, 80); return td; }));
+    return tr;
+  }));
+  if (current) say(`${rows.length - 1} rows found.`);
+}
+
+function run(id, task) {
+  $(id).addEventListener("click", async () => {
+    $(id).disabled = true;
+    say("Working…");
+    try { await task(); } catch (error) { say(error.message || "Something went wrong."); }
+    finally { $(id).disabled = false; }
+  });
+}
+
+run("scan-tables", async () => {
+  found = await scrape((await activeTab()).id, "tables");
+  $("picker").replaceChildren(...found.map((t, i) => new Option(`${t.label} (${t.rows.length - 1})`, i)));
+  $("picker").classList.toggle("hidden", !found.length);
+  show("table", found[0]?.rows || []);
+  if (!found.length) say("No table or list found.");
+});
+$("picker").addEventListener("change", () => show("table", found[$("picker").value].rows));
+
+run("scan-seo", async () => {
+  const { rows, issues } = await scrape((await activeTab()).id, "seo");
+  show("seo", rows);
+  say(`${rows.length - 1} rows. ${issues.length ? "Issues: " + issues.join(", ") + "." : "No main issue found."}`);
+});
+
+// Reviews: current page, or a pasted link opened in a background tab.
+async function openLink(link) {
+  const url = new URL(link);
+  if (!/^https?:$/.test(url.protocol)) throw new Error("Enter an http(s) link.");
+  if (!(await chrome.permissions.request({ origins: [url.origin + "/*"] }))) throw new Error("Permission refused.");
+  const tab = await chrome.tabs.create({ url: url.href, active: false });
+  try {
+    for (let i = 0; i < 40 && (await chrome.tabs.get(tab.id)).status !== "complete"; i++) await new Promise(r => setTimeout(r, 500));
+    await new Promise(r => setTimeout(r, 1500)); // let scripts render reviews
+    return await scrape(tab.id, "reviews");
+  } finally { chrome.tabs.remove(tab.id); }
+}
+
+function summarize(rows) {
+  const reviews = rows.slice(1);
+  const ratings = reviews.map(r => parseFloat(r[1])).filter(Number.isFinite);
+  const stop = new Set("the and for with this that was are but not you have very from they its les des une est pas pour avec que qui sur mais très dans plus ce cette".split(" "));
+  const top = list => {
+    const count = {};
+    list.forEach(r => new Set(String(r[2]).toLowerCase().match(/\p{L}{3,}/gu) || []).forEach(w => { if (!stop.has(w)) count[w] = (count[w] || 0) + 1; }));
+    return Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 6).map(e => e[0]).join(", ") || "—";
+  };
+  const average = ratings.length ? (ratings.reduce((a, b) => a + b, 0) / ratings.length).toFixed(1) : "unknown";
+  return `${reviews.length} reviews · average rating ${average}\nFrequent in 4-5★: ${top(reviews.filter(r => r[1] >= 4))}\nFrequent in 1-2★: ${top(reviews.filter(r => r[1] && r[1] <= 2))}`;
+}
+
+run("scan-reviews", async () => {
+  const link = $("review-link").value.trim();
+  const { rows } = link ? await openLink(link) : await scrape((await activeTab()).id, "reviews");
+  show("reviews", rows);
+  $("summary").textContent = rows.length > 1 ? summarize(rows) : "";
+  if (rows.length < 2) say("No review detected on this page.");
+});
+
+// Leads accumulate across directory pages.
+run("scan-leads", async () => {
+  if (!$("consent").checked) throw new Error("Confirm that the directory allows extraction.");
+  const { blocked, rows } = await scrape((await activeTab()).id, "leads");
+  if (blocked) throw new Error("Social networks are not supported.");
+  const { leads = [] } = await chrome.storage.local.get("leads");
+  rows.slice(1).forEach(r => { if (!leads.some(l => l[0] === r[0] && l[2] === r[2])) leads.push(r); });
+  await chrome.storage.local.set({ leads });
+  show("leads", [["Business", "Website", "Phone"], ...leads]);
+  if (!leads.length) say("No business contact detected.");
+});
+run("clear-leads", async () => { await chrome.storage.local.remove("leads"); show("leads", []); say("Lead list cleared."); });
+
+async function renderProducts() {
+  const { products = [] } = await chrome.storage.local.get("products");
+  $("products").replaceChildren(...products.map(p => {
+    const li = document.createElement("li");
+    const label = document.createElement("span");
+    label.textContent = `${p.name.slice(0, 50)} — ${p.price} ${p.currency} ${p.availability || ""}${p.error ? " ⚠ " + p.error : ""}`;
+    const remove = document.createElement("button");
+    remove.textContent = "✕"; remove.title = "Stop tracking";
+    remove.onclick = async () => {
+      const latest = (await chrome.storage.local.get("products")).products || [];
+      await chrome.storage.local.set({ products: latest.filter(x => x.url !== p.url) });
+      renderProducts();
+    };
+    li.append(label, remove);
+    return li;
+  }));
+}
+
+run("track", async () => {
+  const tab = await activeTab();
+  const product = productFromHtml(await scrape(tab.id, "html"));
+  if (!product) throw new Error("No structured price found on this page.");
+  const { products = [] } = await chrome.storage.local.get("products");
+  const entry = { ...product, name: product.name || tab.title, url: tab.url, checkedAt: Date.now() };
+  // Saved before the permission prompt, which can close the popup.
+  await chrome.storage.local.set({ products: [...products.filter(p => p.url !== tab.url), entry] });
+  await renderProducts();
+  const ok = await chrome.permissions.request({ origins: [new URL(tab.url).origin + "/*"] });
+  say(ok ? "Tracking. Checked every 6 hours." : "Saved, but alerts need site permission.");
+});
+run("check-now", async () => { await chrome.runtime.sendMessage("check-prices"); await renderProducts(); say("Check complete."); });
+run("show-products", async () => {
+  const { products = [] } = await chrome.storage.local.get("products");
+  show("prices", [["Product", "Price", "Currency", "Stock", "URL"], ...products.map(p => [p.name, p.price, p.currency, p.availability, p.url])]);
+});
+
+run("csv", async () => { download(current.name, current.rows); say("CSV downloaded."); });
+run("copy-tsv", async () => { await navigator.clipboard.writeText(toTsv(current.rows)); say("Copied. Paste into Google Sheets or Airtable."); });
+run("webhook", async () => {
+  const { sheetWebhook } = await chrome.storage.local.get("sheetWebhook");
+  if (!sheetWebhook) throw new Error("Add your Google Sheets webhook in Settings.");
+  if (!(await chrome.permissions.request({ origins: [new URL(sheetWebhook).origin + "/*"] }))) throw new Error("Permission refused.");
+  // Apps Script redirects to a second Google domain that answers with CORS headers.
+  await sendToWebhook(sheetWebhook, current.name, current.rows);
+  say("Sent to Google Sheets / webhook.");
+});
+run("airtable", async () => {
+  const { airtable } = await chrome.storage.local.get("airtable");
+  if (!airtable?.token || !airtable.base || !airtable.table) throw new Error("Configure Airtable in Settings.");
+  if (!(await chrome.permissions.request({ origins: ["https://api.airtable.com/*"] }))) throw new Error("Permission refused.");
+  await sendToAirtable(airtable, current.rows);
+  say("Sent to Airtable.");
+});
+
+document.querySelectorAll("[data-tab]").forEach(button => button.addEventListener("click", () => {
+  document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("active", b === button));
+  document.querySelectorAll("[data-panel]").forEach(p => p.classList.toggle("hidden", p.dataset.panel !== button.dataset.tab));
+  $("picker").classList.add("hidden");
+  $("summary").textContent = "";
+  show("", []);
+  say("");
+}));
+renderProducts();
