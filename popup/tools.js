@@ -47,6 +47,12 @@ run("scan-tables", async () => {
 });
 $("picker").addEventListener("change", () => show("table", found[$("picker").value].rows));
 
+run("pick", async () => {
+  const tabId = (await activeTab()).id;
+  await chrome.scripting.executeScript({ target: { tabId }, files: ["content/scrape.js", "content/picker.js"] });
+  window.close(); // lets the user click in the page
+});
+
 run("scan-seo", async () => {
   const { rows, issues } = await scrape((await activeTab()).id, "seo");
   show("seo", rows);
@@ -163,3 +169,9 @@ document.querySelectorAll("[data-tab]").forEach(button => button.addEventListene
   say("");
 }));
 renderProducts();
+
+// Show the last picked selection when the popup reopens on the same page.
+(async () => {
+  const [{ picked }, [tab]] = await Promise.all([chrome.storage.local.get("picked"), chrome.tabs.query({ active: true, currentWindow: true })]);
+  if (picked && tab?.url === picked.url) show("selection", picked.rows);
+})();

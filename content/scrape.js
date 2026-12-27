@@ -99,5 +99,15 @@ globalThis.__webintel = (() => {
     return { blocked: false, rows: [["Business", "Website", "Phone"], ...rows] };
   }
 
-  return { tables, seo, reviews, leads, html: () => document.documentElement.outerHTML };
+  function pickedRows(selector) {
+    const rows = [...document.querySelectorAll(selector)].map(el => {
+      const link = el.closest("a[href]") || el.querySelector("a[href]");
+      const image = el.matches("img") ? el : el.querySelector("img");
+      return [text(el).slice(0, 1000), link?.href || "", image?.currentSrc || image?.src || ""];
+    }).filter(r => r.some(Boolean));
+    return [["Text", "Link", "Image"], ...rows];
+  }
+  const savePick = selector => chrome.storage.local.set({ picked: { selector, url: location.href, rows: pickedRows(selector) } });
+
+  return { pickedRows, savePick, tables, seo, reviews, leads, html: () => document.documentElement.outerHTML };
 })();
