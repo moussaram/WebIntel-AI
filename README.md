@@ -16,6 +16,8 @@ WebIntel AI is a privacy-conscious Chrome extension (Manifest V3) that helps use
 - Business leads (name, website, phone) from directories that allow extraction.
 - SEO audit: title, meta, headings, links, images.
 
+French and English interface. Server setup for licenses and AI: `server/README.md`. Store texts: `store/`. Landing page: `docs/`.
+
 ## Install locally
 1. Open Chrome and visit `chrome://extensions`.
 2. Enable **Developer mode**.

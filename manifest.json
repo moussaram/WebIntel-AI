@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "WebIntel AI",
   "version": "0.2.0",
-  "description": "Summarize pages and export tables, product prices, reviews, business contacts and SEO data.",
+  "description": "__MSG_description__",
   "permissions": [
     "activeTab",
     "storage",
@@ -35,5 +35,6 @@
     "service_worker": "background/service-worker.js",
     "type": "module"
   },
-  "options_page": "options/options.html"
+  "options_page": "options/options.html",
+  "default_locale": "en"
 }

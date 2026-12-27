@@ -4,10 +4,14 @@
 The extension reads a page when you click an action. If you track a product, it re-fetches that product page every 6 hours, without cookies, after you grant access to the site.
 
 ## Storage and transmission
-Settings (including any Airtable token), tracked products and business leads are stored locally. Scraped data is sent to Google Sheets, a webhook or Airtable only when you click the matching export button. No analytics or advertising.
+Settings (including any Airtable token and license key), tracked products and business leads are stored locally.
 
-## Future functionality
-If a future release adds remote AI processing, the extension will disclose what content is sent, to which service, and for what purpose before that functionality is enabled. Provider credentials will be handled by a backend and not embedded in the extension.
+Data leaves the device only when you ask:
+- Exports send the scraped rows to Google Sheets, your webhook or Airtable.
+- License activation sends the license key to the WebIntel server.
+- AI summaries (Pro) send the license key, review ratings and review texts (no author names) to the WebIntel server, which forwards the reviews to Anthropic. Review texts may themselves contain personal details.
+
+No analytics or advertising.
 
 ## Contact
 A contact address will be published before public Chrome Web Store distribution.
