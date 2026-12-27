@@ -35,6 +35,7 @@
       <div data-panel="reviews" class="hidden"><input id="review-link" type="url" placeholder="Product link (empty = this page)"><button id="scan-reviews" class="secondary">Extract &amp; summarize reviews</button><p id="summary"></p></div>
       <div data-panel="leads" class="hidden"><label><input id="consent" type="checkbox"> This directory allows extraction</label><button id="scan-leads" class="secondary">Add businesses from this page</button><button id="clear-leads" class="secondary">Clear list</button></div>
       <div data-panel="seo" class="hidden"><button id="scan-seo" class="secondary">Audit SEO of this page</button></div>
+      <div id="multi" class="hidden"><label>Pages <input id="max-pages" type="number" min="2" max="50" value="5"></label><button id="crawl" class="secondary">Scrape multiple pages</button><button id="stop-crawl" class="secondary">Stop</button></div>
       <select id="picker" class="hidden" aria-label="Detected tables and lists"></select>
       <div id="tool-status" role="status" class="status"></div>
       <div class="preview"><table id="preview"></table></div>

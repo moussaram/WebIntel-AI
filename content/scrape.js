@@ -109,5 +109,23 @@ globalThis.__webintel = (() => {
   }
   const savePick = selector => chrome.storage.local.set({ picked: { selector, url: location.href, rows: pickedRows(selector) } });
 
-  return { pickedRows, savePick, tables, seo, reviews, leads, html: () => document.documentElement.outerHTML };
+  // Re-run the same extraction on another page of the same site.
+  function extract({ selector, header, label }) {
+    if (selector) return pickedRows(selector);
+    const all = tables();
+    const same = all.find(t => t.label.split(":")[0] === label.split(":")[0] && t.rows[0].join("|") === header.join("|"));
+    return same?.rows || [header];
+  }
+
+  function goNext() {
+    const words = /^(next|next page|suivant|page suivante|›|»|→|>)\s*(›|»|→|>)?$/i;
+    const candidates = [...document.querySelectorAll('a[rel~="next"], link[rel="next"], [aria-label*="next" i], [aria-label*="suivant" i]'), ...[...document.querySelectorAll("a, button")].filter(el => words.test(text(el)))];
+    const next = candidates.find(el => !el.disabled && el.getAttribute("aria-disabled") !== "true" && !/disabled/i.test(el.className + " " + el.parentElement?.className));
+    if (!next) return false;
+    // Navigate or click after returning, so the caller receives the result.
+    setTimeout(() => (next.href && next.href !== location.href ? location.assign(next.href) : next.click()), 50);
+    return true;
+  }
+
+  return { extract, goNext, pickedRows, savePick, tables, seo, reviews, leads, html: () => document.documentElement.outerHTML };
 })();

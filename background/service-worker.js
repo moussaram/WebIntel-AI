@@ -1,4 +1,5 @@
 import { productFromHtml } from "../lib/product.js";
+import { crawl, stopCrawl } from "./crawl.js";
 
 const ALARM = "price-check";
 const ensureAlarm = async () => {
@@ -34,6 +35,8 @@ async function checkProducts() {
 chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === ALARM) checkProducts(); });
 chrome.notifications.onClicked.addListener(url => { if (/^https?:/.test(url)) chrome.tabs.create({ url }); });
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message === "stop-crawl") { stopCrawl(); return; }
+  if (message?.type === "crawl") { crawl(message); return; }
   if (message !== "check-prices") return;
   checkProducts().then(() => reply(true));
   return true;

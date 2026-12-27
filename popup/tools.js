@@ -4,6 +4,7 @@ import { download, toTsv, sendToWebhook, sendToAirtable } from "../lib/export.js
 const $ = id => document.getElementById(id);
 const say = message => { $("tool-status").textContent = message; };
 let current = null; // { name, rows }
+let source = null; // what multi-page scraping repeats: { url, selector } or { url, header, label }
 let found = [];
 
 async function activeTab() {
@@ -26,6 +27,7 @@ function show(name, rows) {
     tr.append(...r.map(c => { const td = document.createElement("td"); td.textContent = String(c).slice(0, 80); return td; }));
     return tr;
   }));
+  $("multi").classList.toggle("hidden", !(source && (name === "table" || name === "selection")));
   if (current) say(`${rows.length - 1} rows found.`);
 }
 
@@ -39,13 +41,19 @@ function run(id, task) {
 }
 
 run("scan-tables", async () => {
-  found = await scrape((await activeTab()).id, "tables");
+  const tab = await activeTab();
+  found = await scrape(tab.id, "tables");
+  source = found.length ? { url: tab.url, header: found[0].rows[0], label: found[0].label } : null;
   $("picker").replaceChildren(...found.map((t, i) => new Option(`${t.label} (${t.rows.length - 1})`, i)));
   $("picker").classList.toggle("hidden", !found.length);
   show("table", found[0]?.rows || []);
   if (!found.length) say("No table or list found.");
 });
-$("picker").addEventListener("change", () => show("table", found[$("picker").value].rows));
+$("picker").addEventListener("change", () => {
+  const table = found[$("picker").value];
+  source = { url: source.url, header: table.rows[0], label: table.label };
+  show("table", table.rows);
+});
 
 run("pick", async () => {
   const tabId = (await activeTab()).id;
@@ -164,6 +172,8 @@ document.querySelectorAll("[data-tab]").forEach(button => button.addEventListene
   document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("active", b === button));
   document.querySelectorAll("[data-panel]").forEach(p => p.classList.toggle("hidden", p.dataset.panel !== button.dataset.tab));
   $("picker").classList.add("hidden");
+  $("multi").classList.add("hidden");
+  source = null;
   $("summary").textContent = "";
   show("", []);
   say("");
@@ -173,5 +183,26 @@ renderProducts();
 // Show the last picked selection when the popup reopens on the same page.
 (async () => {
   const [{ picked }, [tab]] = await Promise.all([chrome.storage.local.get("picked"), chrome.tabs.query({ active: true, currentWindow: true })]);
-  if (picked && tab?.url === picked.url) show("selection", picked.rows);
+  if (picked && tab?.url === picked.url) {
+    source = { url: picked.url, selector: picked.selector };
+    show("selection", picked.rows);
+  }
+  renderCrawl((await chrome.storage.local.get("crawl")).crawl);
 })();
+
+function renderCrawl(crawl) {
+  if (!crawl?.rows?.length) return;
+  show("pages", crawl.rows);
+  $("multi").classList.remove("hidden");
+  say(`${crawl.rows.length - 1} rows from ${crawl.pages} pages. ${crawl.done ? crawl.note : "Running…"}`);
+}
+chrome.storage.onChanged.addListener(changes => { if (changes.crawl) renderCrawl(changes.crawl.newValue); });
+
+run("crawl", async () => {
+  if (!source) throw new Error("Find a table or pick an element first.");
+  const maxPages = Math.min(50, Math.max(2, Number($("max-pages").value) || 5));
+  if (!(await chrome.permissions.request({ origins: [new URL(source.url).origin + "/*"] }))) throw new Error("Permission refused.");
+  await chrome.runtime.sendMessage({ type: "crawl", url: source.url, source, maxPages }).catch(() => {});
+  say("Running in a background tab. You can close this window.");
+});
+$("stop-crawl").addEventListener("click", () => chrome.runtime.sendMessage("stop-crawl").catch(() => {}));
