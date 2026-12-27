@@ -7,7 +7,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { Pool } from 'pg';
 import { z } from 'zod';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 
 const app = express();
 const port = Number(process.env.PORT || 4000);
@@ -19,7 +19,7 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process
 app.disable('x-powered-by');
 app.use(helmet());
 app.use(cors({ origin: (process.env.WEB_ORIGIN || 'http://localhost:5173').split(',').map(s=>s.trim()), credentials: true }));
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '1mb', verify: (req,_res,buf) => { req.rawBody = Buffer.from(buf); } }));
 app.use('/api/', rateLimit({ windowMs: 60_000, limit: 90, standardHeaders: 'draft-7', legacyHeaders: false }));
 
 const plans = {
@@ -156,11 +156,12 @@ app.post('/api/billing/verify/:paymentId',auth,async(req,res)=>{
   if(!process.env.SASPAY_API_KEY)return res.status(503).json({error:'SasPay non configuré.'});
   try {
     const base=(process.env.SASPAY_API_BASE||'https://sandbox-api.saspay.me/api/v1').replace(/\/$/,'');
-    const upstream=await fetch(base+'/payments/'+encodeURIComponent(paymentId)+'/verify/',{headers:{Authorization:`Bearer ${process.env.SASPAY_API_KEY}`},signal:AbortSignal.timeout(20000)});
+    const upstream=await fetch(base+'/checkout-sessions/'+encodeURIComponent(paymentId)+'/status/',{headers:{Authorization:`Bearer ${process.env.SASPAY_API_KEY}`},signal:AbortSignal.timeout(20000)});
     const body=await upstream.json();
-    const state=String(body?.data?.status||'').toUpperCase();
-    if(!upstream.ok||!body.success)return res.status(502).json({error:'Impossible de vérifier la transaction auprès de SasPay.'});
-    if(state!=='SUCCESS'){
+    const sessionStatus=body?.data||body;
+    const state=String(sessionStatus?.transaction_status||sessionStatus?.status||'').toUpperCase();
+    if(!upstream.ok||!sessionStatus)return res.status(502).json({error:'Impossible de vérifier la session de checkout auprès de SasPay.'});
+    if(state!=='SUCCESS'&&state!=='PAID'){
       const local=state==='FAILED'?'failed':state==='CANCELLED'?'cancelled':'pending';
       await pool.query('UPDATE payments SET status=$1,updated_at=now() WHERE id=$2 AND status=\'pending\'',[local,rows[0].id]);
       return res.json({status:local,activated:false,message:'Le paiement n’est pas encore confirmé.'});
@@ -178,6 +179,49 @@ app.post('/api/billing/verify/:paymentId',auth,async(req,res)=>{
     }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
     return res.json({status:'success',plan:rows[0].plan,activated:true});
   }catch(e){return res.status(502).json({error:e.message||'Erreur de vérification SasPay.'});}
+});
+
+
+app.post('/api/webhooks/saspay',async(req,res)=>{
+  const secret=process.env.SASPAY_WEBHOOK_SECRET;
+  const signature=req.get('X-Webhook-Signature')||'';
+  const timestamp=req.get('X-Webhook-Timestamp')||'';
+  const eventHeader=req.get('X-Webhook-Event')||'';
+  if(!secret||!req.rawBody||!signature||!timestamp)return res.status(401).json({error:'Webhook non configuré ou signature manquante.'});
+  const ts=Number(timestamp);
+  if(!Number.isInteger(ts)||Math.abs(Date.now()/1000-ts)>300)return res.status(401).json({error:'Timestamp du webhook invalide ou expiré.'});
+  const expected=createHmac('sha256',secret).update(timestamp+'.').update(req.rawBody).digest('hex');
+  const a=Buffer.from(expected,'utf8'),b=Buffer.from(signature,'utf8');
+  if(a.length!==b.length||!timingSafeEqual(a,b))return res.status(401).json({error:'Signature webhook invalide.'});
+  const event=String(req.body?.event||eventHeader);
+  if(event!=='transaction.success')return res.status(200).json({received:true,processed:false});
+  const transactionId=String(req.body?.data?.id||'');
+  if(!transactionId)return res.status(400).json({error:'Identifiant transaction manquant dans événement validé.'});
+  try{
+    const {rows}=await pool.query("SELECT id,user_id,plan,provider_payment_id FROM payments WHERE status='pending' ORDER BY created_at DESC LIMIT 50");
+    const base=(process.env.SASPAY_API_BASE||'https://sandbox-api.saspay.me/api/v1').replace(/\/$/,'');
+    let matched=null;
+    for(const payment of rows){
+      const check=await fetch(base+'/checkout-sessions/'+encodeURIComponent(payment.provider_payment_id)+'/status/',{headers:{Authorization:`Bearer ${process.env.SASPAY_API_KEY}`},signal:AbortSignal.timeout(12000)});
+      if(!check.ok)continue;
+      const statusBody=await check.json();
+      const s=statusBody?.data||statusBody;
+      if(String(s?.transaction_status||'').toUpperCase()==='SUCCESS'&&String(s?.transaction_id||'')===transactionId){matched=payment;break;}
+    }
+    if(!matched)return res.status(200).json({received:true,processed:false,message:'Événement signé reçu; aucune session locale correspondante pour le moment.'});
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const locked=await client.query('SELECT id,user_id,plan,status,provider_payment_id FROM payments WHERE id=$1 FOR UPDATE',[matched.id]);
+      if(locked.rows[0]?.status!=='success'){
+        await client.query("UPDATE payments SET status='success',updated_at=now() WHERE id=$1",[matched.id]);
+        await client.query("UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND status='active' AND plan<>'free'",[matched.user_id]);
+        await client.query("INSERT INTO subscriptions(user_id,plan,status,starts_at,ends_at,provider,provider_payment_id) VALUES($1,$2,'active',now(),now()+interval '1 month','saspay',$3) ON CONFLICT(provider_payment_id) DO NOTHING",[matched.user_id,matched.plan,matched.provider_payment_id]);
+      }
+      await client.query('COMMIT');
+    }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
+    return res.status(200).json({received:true,processed:true});
+  }catch(e){return res.status(500).json({error:'Traitement du webhook temporairement indisponible.'});}
 });
 
 app.use((err,_req,res,_next)=>{ console.error(err); res.status(500).json({error:'Erreur interne.'}); });
