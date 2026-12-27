@@ -137,5 +137,38 @@ app.post('/api/billing/checkout',auth,async(req,res)=>{
   } catch { res.status(502).json({error:'Erreur de communication avec SasPay.'}); }
 });
 
+
+app.post('/api/billing/verify/:paymentId',auth,async(req,res)=>{
+  const paymentId=req.params.paymentId;
+  const {rows}=await pool.query('SELECT id,user_id,plan,status,provider_payment_id FROM payments WHERE provider_payment_id=$1 AND user_id=$2',[paymentId,req.user.id]);
+  if(!rows[0])return res.status(404).json({error:'Paiement introuvable.'});
+  if(rows[0].status==='success')return res.json({status:'success',plan:rows[0].plan,activated:true});
+  if(!process.env.SASPAY_API_KEY)return res.status(503).json({error:'SasPay non configuré.'});
+  try {
+    const base=(process.env.SASPAY_API_BASE||'https://sandbox-api.saspay.me/api/v1').replace(/\/$/,'');
+    const upstream=await fetch(base+'/payments/'+encodeURIComponent(paymentId)+'/verify/',{headers:{Authorization:`Bearer ${process.env.SASPAY_API_KEY}`},signal:AbortSignal.timeout(20000)});
+    const body=await upstream.json();
+    const state=String(body?.data?.status||'').toUpperCase();
+    if(!upstream.ok||!body.success)return res.status(502).json({error:'Impossible de vérifier la transaction auprès de SasPay.'});
+    if(state!=='SUCCESS'){
+      const local=state==='FAILED'?'failed':state==='CANCELLED'?'cancelled':'pending';
+      await pool.query('UPDATE payments SET status=$1,updated_at=now() WHERE id=$2 AND status=\'pending\'',[local,rows[0].id]);
+      return res.json({status:local,activated:false,message:'Le paiement n’est pas encore confirmé.'});
+    }
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const locked=await client.query('SELECT id,user_id,plan,status FROM payments WHERE id=$1 FOR UPDATE',[rows[0].id]);
+      if(locked.rows[0].status!=='success'){
+        await client.query("UPDATE payments SET status='success',updated_at=now() WHERE id=$1",[rows[0].id]);
+        await client.query("UPDATE subscriptions SET status='expired' WHERE user_id=$1 AND status='active' AND plan<>'free'",[req.user.id]);
+        await client.query("INSERT INTO subscriptions(user_id,plan,status,starts_at,ends_at,provider,provider_payment_id) VALUES($1,$2,'active',now(),now()+interval '1 month','saspay',$3)",[req.user.id,rows[0].plan,paymentId]);
+      }
+      await client.query('COMMIT');
+    }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
+    return res.json({status:'success',plan:rows[0].plan,activated:true});
+  }catch(e){return res.status(502).json({error:e.message||'Erreur de vérification SasPay.'});}
+});
+
 app.use((err,_req,res,_next)=>{ console.error(err); res.status(500).json({error:'Erreur interne.'}); });
 app.listen(port,()=>console.log(`WebIntel API listening on port ${port}`));
