@@ -1,12 +1,26 @@
 name: WebIntel AI validation
 on:
   push:
-    branches: [main, feat/document-aligned-enhancements]
+    branches: [main, feat/document-aligned-enhancements, feat/commercial-extractor-on-platform]
   pull_request:
-    branches: [main]
+    branches: [main, feat/document-aligned-enhancements]
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: webintel
+          POSTGRES_USER: webintel
+          POSTGRES_PASSWORD: webintel_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U webintel -d webintel"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,14 +40,33 @@ jobs:
           node --check backend/src/server.js
           node --check backend/src/routes/auth.js
           node --check backend/src/routes/page.js
+          node --check backend/src/routes/billing.js
+          node --check backend/src/routes/integrations.js
+          node --check backend/src/routes/auth.js
+          node --check backend/src/lib/mailer.js
+          node --check backend/src/lib/google-token-crypto.js
           node --check backend/src/middleware/auth.js
           node --check backend/src/lib/ai.js
           node --check backend/src/lib/quotas.js
+          node --check backend/src/lib/extraction.js
       - name: Run backend unit tests
         working-directory: backend
         run: npm test
+      - name: Validate PostgreSQL schema is idempotent
+        env:
+          DATABASE_URL: postgresql://webintel:webintel_ci@localhost:5432/webintel
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/sql/schema.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/sql/schema.sql
       - name: Build user portal
         working-directory: portal
+        run: |
+          npm install
+          npm run build
+      - name: Build public website
+        working-directory: website
         run: |
           npm install
           npm run build

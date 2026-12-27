@@ -20,6 +20,8 @@
   },
   "options_page": "options/options.html",
   "optional_host_permissions": [
-    "https://*/*"
+    "https://*/*",
+    "http://localhost:8787/*",
+    "http://127.0.0.1:8787/*"
   ]
 }

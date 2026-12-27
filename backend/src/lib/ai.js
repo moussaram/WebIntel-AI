@@ -107,8 +107,7 @@ async function generateWithOpenAICompatible(messages, { temperature, maxOutputTo
   return text.trim();
 }
 
-export async function generateAI(messages, { temperature = 0.2 } = {}) {
-  const maxOutputTokens = Number(process.env.AI_MAX_OUTPUT_TOKENS || 1200);
+export async function generateAI(messages, { temperature = 0.2, maxOutputTokens = Number(process.env.AI_MAX_OUTPUT_TOKENS || 1200) } = {}) {
   if (!Number.isFinite(maxOutputTokens) || maxOutputTokens < 1) {
     throw Object.assign(new Error("AI_MAX_OUTPUT_TOKENS must be a positive number"), { status: 503 });
   }
