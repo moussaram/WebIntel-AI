@@ -1,6 +1,8 @@
 import { pool } from "../db.js";
 export function monthlyLimit(plan) {
-  return Number(plan === "pro" ? process.env.PRO_MONTHLY_AI_REQUESTS || 1000 : process.env.FREE_MONTHLY_AI_REQUESTS || 25);
+  if (plan === "business") return Number(process.env.BUSINESS_MONTHLY_AI_REQUESTS || 5000);
+  if (plan === "pro") return Number(process.env.PRO_MONTHLY_AI_REQUESTS || 1000);
+  return Number(process.env.FREE_MONTHLY_AI_REQUESTS || 10);
 }
 export async function reserveRequest(userId, plan) {
   const limit = monthlyLimit(plan);

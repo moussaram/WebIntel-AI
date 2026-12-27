@@ -8,6 +8,7 @@ import authRoutes from "./routes/auth.js";
 import pageRoutes from "./routes/page.js";
 import libraryRoutes from "./routes/library.js";
 import billingRoutes from "./routes/billing.js";
+import integrationsRoutes from "./routes/integrations.js";
 import { requireAuth } from "./middleware/auth.js";
 import { getUsage } from "./lib/quotas.js";
 const app=express();
@@ -21,8 +22,9 @@ app.use("/v1/auth",rateLimit({windowMs:15*60*1000,limit:20,standardHeaders:"draf
 app.use("/v1/page",rateLimit({windowMs:60*1000,limit:20,standardHeaders:"draft-7",legacyHeaders:false}),pageRoutes);
 app.use("/v1/library",rateLimit({windowMs:60*1000,limit:60,standardHeaders:"draft-7",legacyHeaders:false}),libraryRoutes);
 app.use("/v1/billing",rateLimit({windowMs:60*1000,limit:30,standardHeaders:"draft-7",legacyHeaders:false}),billingRoutes);
+app.use("/v1/integrations",rateLimit({windowMs:60*1000,limit:30,standardHeaders:"draft-7",legacyHeaders:false}),integrationsRoutes);
 app.get("/v1/account/usage",requireAuth,async(req,res,next)=>{try{res.json(await getUsage(req.user.id,req.user.plan));}catch(e){next(e);}});
-app.use((err,req,res,_next)=>{if(err instanceof z.ZodError)return res.status(400).json({error:"invalid_input"});if(err.name==="PayloadTooLargeError")return res.status(413).json({error:"payload_too_large"});const status=Number(err.status);if(status===401||status===429||status===502||status===503)return res.status(status).json({error:status===503?"service_unavailable":status===502?"ai_provider_error":"request_failed"});console.error("API error",err.message);return res.status(500).json({error:"internal_server_error"});});
+app.use((err,req,res,_next)=>{if(err instanceof z.ZodError)return res.status(400).json({error:"invalid_input"});if(err.name==="PayloadTooLargeError")return res.status(413).json({error:"payload_too_large"});const status=Number(err.status);if(status===401||status===409||status===429||status===502||status===503)return res.status(status).json({error:status===503?"service_unavailable":status===502?"upstream_provider_error":status===409?"integration_not_connected":"request_failed"});console.error("API error",err.message);return res.status(500).json({error:"internal_server_error"});});
 const port=Number(process.env.PORT||8787);const server=app.listen(port,()=>console.info("WebIntel API listening on",port));
 async function shutdown(){server.close(async()=>{await pool.end();process.exit(0);});}
 process.on("SIGTERM",shutdown);process.on("SIGINT",shutdown);
