@@ -122,6 +122,38 @@ app.get('/api/analyses',auth,async (req,res)=>{
   const {rows}=await pool.query('SELECT id,page_url,page_title,result,created_at FROM analyses WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2',[req.user.id,limit]);
   res.json({analyses:rows});
 });
+app.get('/api/analyses/export',auth,async(req,res)=>{
+  const format=String(req.query.format||'csv').toLowerCase();
+  if(!['csv','json','xlsx'].includes(format))return res.status(400).json({error:'Format pris en charge : csv, json ou xlsx.'});
+  const {rows}=await pool.query('SELECT id,page_url,page_title,result,created_at FROM analyses WHERE user_id=$1 ORDER BY created_at DESC LIMIT 5000',[req.user.id]);
+  const keys=[...new Set(rows.flatMap(row=>Object.keys(row.result||{})))];
+  const records=rows.map(row=>({id:row.id,page_url:row.page_url,page_title:row.page_title,created_at:row.created_at.toISOString(),...Object.fromEntries(keys.map(key=>[key,typeof row.result?.[key]==='string'?row.result[key]:JSON.stringify(row.result?.[key]??'')]))}));
+  if(format==='json'){res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Content-Disposition','attachment; filename="webintel-analyses.json"');return res.send(JSON.stringify(records,null,2));}
+  if(format==='csv'){
+    const columns=['id','page_url','page_title','created_at',...keys];
+    const quote=value=>{const s=String(value??'');return /[",\\r\\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+    const csv=[columns.map(quote).join(','),...records.map(row=>columns.map(col=>quote(row[col])).join(','))].join('\\r\\n');
+    res.setHeader('Content-Type','text/csv; charset=utf-8');res.setHeader('Content-Disposition','attachment; filename="webintel-analyses.csv"');return res.send('\\uFEFF'+csv);
+  }
+  const ExcelJS=(await import('exceljs')).default;
+  const workbook=new ExcelJS.Workbook();const sheet=workbook.addWorksheet('Analyses');
+  const columns=['id','page_url','page_title','created_at',...keys];
+  sheet.columns=columns.map(key=>({header:key,key,width:Math.min(48,Math.max(16,key.length+3))}));
+  sheet.addRows(records);sheet.getRow(1).font={bold:true};sheet.views=[{state:'frozen',ySplit:1}];
+  const buffer=await workbook.xlsx.writeBuffer();
+  res.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');res.setHeader('Content-Disposition','attachment; filename="webintel-analyses.xlsx"');return res.send(Buffer.from(buffer));
+});
+app.patch('/api/analyses/:id/result',auth,async(req,res)=>{
+  const parsed=z.object({result:z.record(z.unknown())}).safeParse(req.body);
+  if(!parsed.success)return res.status(400).json({error:'Résultat JSON invalide.'});
+  const result={...parsed.data.result};
+  for(const key of ['emails','phones','links','prices','keyPoints','entities','categories']){
+    if(Array.isArray(result[key])){const seen=new Set();result[key]=result[key].filter(item=>{const normalized=(typeof item==='string'?item:JSON.stringify(item)).trim().toLowerCase();if(seen.has(normalized))return false;seen.add(normalized);return true;});}
+  }
+  const {rows}=await pool.query('UPDATE analyses SET result=$1 WHERE id=$2 AND user_id=$3 RETURNING id,result,created_at',[JSON.stringify(result),req.params.id,req.user.id]);
+  if(!rows[0])return res.status(404).json({error:'Analyse introuvable.'});
+  res.json({analysis:rows[0],deduplicated:true});
+});
 app.delete('/api/analyses/:id',auth,async(req,res)=>{
   const {rowCount}=await pool.query('DELETE FROM analyses WHERE id=$1 AND user_id=$2',[req.params.id,req.user.id]);
   if(!rowCount)return res.status(404).json({error:'Analyse introuvable.'});
