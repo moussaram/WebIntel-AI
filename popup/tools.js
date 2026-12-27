@@ -99,7 +99,20 @@ run("scan-reviews", async () => {
   const { rows } = link ? await openLink(link) : await scrape((await activeTab()).id, "reviews");
   show("reviews", rows);
   $("summary").textContent = rows.length > 1 ? summarize(rows) : "";
+  $("ai-summary").classList.toggle("hidden", rows.length < 2);
   if (rows.length < 2) say("No review detected on this page.");
+});
+
+// Only ratings and review texts are sent: no author names.
+run("ai-summary", async () => {
+  const { license, backendEndpoint } = await chrome.storage.local.get(["license", "backendEndpoint"]);
+  if (!(await isPro())) throw new Error("AI summaries need a Pro license (see Settings).");
+  if (current?.name !== "reviews") throw new Error("Extract reviews first.");
+  if (backendEndpoint && !(await chrome.permissions.request({ origins: [new URL(backendEndpoint).origin + "/*"] }))) throw new Error("Permission refused.");
+  const reviews = current.rows.slice(1, 81).map(r => ({ rating: r[1], text: String(r[2]).slice(0, 500) }));
+  const { summary } = await callBackend("/summarize", { key: license.key, reviews, language: chrome.i18n.getUILanguage().startsWith("fr") ? "fr" : "en" });
+  $("summary").textContent = summary;
+  say("AI summary ready.");
 });
 
 // Leads accumulate across directory pages.
@@ -185,6 +198,7 @@ document.querySelectorAll("[data-tab]").forEach(button => button.addEventListene
   $("multi").classList.add("hidden");
   source = null;
   $("summary").textContent = "";
+  $("ai-summary").classList.add("hidden");
   show("", []);
   say("");
 }));
