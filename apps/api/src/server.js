@@ -1,0 +1,141 @@
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { Pool } from 'pg';
+import { z } from 'zod';
+import { randomUUID } from 'node:crypto';
+
+const app = express();
+const port = Number(process.env.PORT || 4000);
+const jwtSecret = process.env.JWT_SECRET;
+if (!process.env.DATABASE_URL || !jwtSecret || jwtSecret.length < 32) {
+  throw new Error('DATABASE_URL and JWT_SECRET (at least 32 characters) are required.');
+}
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: true } : undefined });
+app.disable('x-powered-by');
+app.use(helmet());
+app.use(cors({ origin: (process.env.WEB_ORIGIN || 'http://localhost:5173').split(',').map(s=>s.trim()), credentials: true }));
+app.use(express.json({ limit: '1mb' }));
+app.use('/api/', rateLimit({ windowMs: 60_000, limit: 90, standardHeaders: 'draft-7', legacyHeaders: false }));
+
+const plans = {
+  free: { quota: Number(process.env.FREE_MONTHLY_ANALYSES || 10), price: 0 },
+  pro: { quota: Number(process.env.PRO_MONTHLY_ANALYSES || 500), price: Number(process.env.PRO_PRICE_XOF || 5000) },
+  business: { quota: Number(process.env.BUSINESS_MONTHLY_ANALYSES || 5000), price: Number(process.env.BUSINESS_PRICE_XOF || 15000) }
+};
+const emailSchema = z.string().email().max(254).transform(v=>v.toLowerCase());
+const authSchema = z.object({ email: emailSchema, password: z.string().min(8).max(128), fullName: z.string().trim().min(1).max(100).optional() });
+const tokenFor = user => jwt.sign({ sub: user.id, email: user.email }, jwtSecret, { expiresIn: '7d', issuer: 'webintel-ai' });
+const auth = async (req,res,next) => {
+  try {
+    const header = req.headers.authorization || '';
+    if (!header.startsWith('Bearer ')) return res.status(401).json({ error: 'Authentification requise.' });
+    const claims = jwt.verify(header.slice(7), jwtSecret, { issuer: 'webintel-ai' });
+    const { rows } = await pool.query('SELECT id,email,full_name FROM users WHERE id=$1', [claims.sub]);
+    if (!rows[0]) return res.status(401).json({ error: 'Session invalide.' });
+    req.user = rows[0]; next();
+  } catch { return res.status(401).json({ error: 'Session invalide ou expirée.' }); }
+};
+const activePlan = async userId => {
+  const { rows } = await pool.query("SELECT plan FROM subscriptions WHERE user_id=$1 AND status='active' AND (ends_at IS NULL OR ends_at>now()) ORDER BY created_at DESC LIMIT 1", [userId]);
+  return rows[0]?.plan || 'free';
+};
+
+app.get('/api/health', async (_req,res) => {
+  try { await pool.query('SELECT 1'); res.json({ status:'ok', database:'connected' }); }
+  catch { res.status(503).json({ status:'unavailable', database:'unavailable' }); }
+});
+app.get('/api/plans', (_req,res)=>res.json({ plans: Object.entries(plans).map(([name,p])=>({name,monthlyAnalyses:p.quota,priceXof:p.price})) }));
+
+app.post('/api/auth/register', async (req,res) => {
+  const parsed = authSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error:'Données invalides.', details:parsed.error.flatten() });
+  try {
+    const hash = await bcrypt.hash(parsed.data.password, 12);
+    const { rows } = await pool.query('INSERT INTO users(email,password_hash,full_name) VALUES($1,$2,$3) RETURNING id,email,full_name', [parsed.data.email,hash,parsed.data.fullName || '']);
+    await pool.query("INSERT INTO subscriptions(user_id,plan,status) VALUES($1,'free','active')", [rows[0].id]);
+    return res.status(201).json({ user:rows[0], token:tokenFor(rows[0]) });
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error:'Cette adresse email est déjà utilisée.' });
+    return res.status(500).json({ error:'Inscription impossible.' });
+  }
+});
+app.post('/api/auth/login', async (req,res) => {
+  const parsed = z.object({email:emailSchema,password:z.string().min(1).max(128)}).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({error:'Données invalides.'});
+  const { rows } = await pool.query('SELECT id,email,full_name,password_hash FROM users WHERE email=$1',[parsed.data.email]);
+  if (!rows[0] || !(await bcrypt.compare(parsed.data.password,rows[0].password_hash))) return res.status(401).json({error:'Identifiants incorrects.'});
+  const user = {id:rows[0].id,email:rows[0].email,full_name:rows[0].full_name};
+  res.json({user,token:tokenFor(user)});
+});
+app.get('/api/me',auth,async (req,res)=>{
+  const plan = await activePlan(req.user.id);
+  const { rows } = await pool.query("SELECT count(*)::int AS used FROM analyses WHERE user_id=$1 AND created_at >= date_trunc('month',now())",[req.user.id]);
+  res.json({user:req.user,plan,usage:{used:rows[0].used,limit:plans[plan].quota,remaining:Math.max(0,plans[plan].quota-rows[0].used)}});
+});
+
+const analyzeSchema = z.object({url:z.string().url().max(2048),title:z.string().max(500).default(''),text:z.string().min(40).max(24000)});
+function heuristic(text,title) {
+  const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
+  const points = sentences.map(s=>s.trim()).filter(s=>s.length>35).slice(0,5);
+  return { overview: title || points.slice(0,2).join(' ').slice(0,700), keyPoints:points, wordCount:text.trim().split(/\s+/).length, mode:'local-heuristic' };
+}
+async function aiAnalyze(text,title) {
+  if (!process.env.AI_API_URL || !process.env.AI_API_KEY || !process.env.AI_MODEL) return heuristic(text,title);
+  const response = await fetch(process.env.AI_API_URL, { method:'POST', headers:{'Authorization':`Bearer ${process.env.AI_API_KEY}`,'Content-Type':'application/json'}, body:JSON.stringify({model:process.env.AI_MODEL,temperature:0.2,messages:[{role:'system',content:'Extract page intelligence. Return only valid JSON with overview, keyPoints, entities, emails, phones, links, prices, categories. Do not infer missing data.'},{role:'user',content:`Title: ${title}\nPage text:\n${text}`}]), signal:AbortSignal.timeout(25000) });
+  if (!response.ok) throw new Error('Le fournisseur IA est indisponible.');
+  const data = await response.json();
+  const content = data.choices?.[0]?.message?.content;
+  if (!content) throw new Error('Réponse IA vide.');
+  let parsed; try { parsed=JSON.parse(content); } catch { throw new Error('La réponse IA ne respecte pas le format JSON attendu.'); }
+  return {...parsed,mode:'ai'};
+}
+app.post('/api/analyses',auth,async (req,res)=>{
+  const parsed=analyzeSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({error:'Page ou texte invalide.',details:parsed.error.flatten()});
+  try {
+    const plan=await activePlan(req.user.id);
+    const limit=plans[plan].quota;
+    const {rows}=await pool.query("SELECT count(*)::int AS used FROM analyses WHERE user_id=$1 AND created_at >= date_trunc('month',now())",[req.user.id]);
+    if (rows[0].used>=limit) return res.status(429).json({error:'Quota mensuel atteint.',code:'QUOTA_EXCEEDED',plan,limit,used:rows[0].used,upgradeUrl:'/pricing'});
+    const result=await aiAnalyze(parsed.data.text,parsed.data.title);
+    const saved=await pool.query('INSERT INTO analyses(user_id,page_url,page_title,result) VALUES($1,$2,$3,$4) RETURNING id,created_at',[req.user.id,parsed.data.url,parsed.data.title,JSON.stringify(result)]);
+    res.status(201).json({analysis:{...saved.rows[0],result},usage:{used:rows[0].used+1,limit,remaining:Math.max(0,limit-rows[0].used-1)}});
+  } catch(e) { res.status(502).json({error:e.message || 'Analyse impossible.'}); }
+});
+app.get('/api/analyses',auth,async (req,res)=>{
+  const limit=Math.min(100,Math.max(1,Number(req.query.limit)||25));
+  const {rows}=await pool.query('SELECT id,page_url,page_title,result,created_at FROM analyses WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2',[req.user.id,limit]);
+  res.json({analyses:rows});
+});
+app.delete('/api/analyses/:id',auth,async(req,res)=>{
+  const {rowCount}=await pool.query('DELETE FROM analyses WHERE id=$1 AND user_id=$2',[req.params.id,req.user.id]);
+  if(!rowCount)return res.status(404).json({error:'Analyse introuvable.'});
+  res.status(204).end();
+});
+
+app.post('/api/billing/checkout',auth,async(req,res)=>{
+  const parsed=z.object({plan:z.enum(['pro','business'])}).safeParse(req.body);
+  if(!parsed.success)return res.status(400).json({error:'Plan invalide.'});
+  if(!process.env.SASPAY_API_KEY)return res.status(503).json({error:'SasPay n’est pas configuré.'});
+  const plan=parsed.data.plan, amount=plans[plan].price;
+  if(!Number.isSafeInteger(amount)||amount<=0)return res.status(503).json({error:'Tarif du plan non configuré.'});
+  const key=randomUUID();
+  try {
+    const {rows}=await pool.query("INSERT INTO payments(user_id,plan,amount_xof,status,idempotency_key) VALUES($1,$2,$3,'pending',$4) RETURNING id",[req.user.id,plan,amount,key]);
+    const base=(process.env.SASPAY_API_BASE||'https://sandbox-api.saspay.me/api/v1').replace(/\/$/,'');
+    const upstream=await fetch(base+'/checkout-sessions/',{method:'POST',headers:{Authorization:`Bearer ${process.env.SASPAY_API_KEY}`,'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify({amount:amount.toFixed(2),currency:'XOF',description:`WebIntel AI ${plan.toUpperCase()} subscription`,customer_email:req.user.email,customer_name:req.user.full_name,return_url:process.env.SASPAY_RETURN_URL}),signal:AbortSignal.timeout(20000)});
+    const body=await upstream.json();
+    const session=body?.data;
+    if(!upstream.ok||!body.success||!session?.checkout_url||!session?.id){await pool.query("UPDATE payments SET status='failed',updated_at=now() WHERE id=$1",[rows[0].id]);return res.status(502).json({error:'SasPay n’a pas créé la session de paiement.'});}
+    await pool.query('UPDATE payments SET provider_payment_id=$1,checkout_url=$2,updated_at=now() WHERE id=$3',[session.id,session.checkout_url,rows[0].id]);
+    res.status(201).json({checkoutUrl:session.checkout_url,paymentId:session.id,status:session.status});
+  } catch { res.status(502).json({error:'Erreur de communication avec SasPay.'}); }
+});
+
+app.use((err,_req,res,_next)=>{ console.error(err); res.status(500).json({error:'Erreur interne.'}); });
+app.listen(port,()=>console.log(`WebIntel API listening on port ${port}`));
