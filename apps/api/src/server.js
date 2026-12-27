@@ -82,7 +82,7 @@ const analyzeSchema = z.object({url:z.string().url().max(2048),title:z.string().
 function heuristic(text,title,structured={}) {
   const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
   const points = sentences.map(s=>s.trim()).filter(s=>s.length>35).slice(0,5);
-  return { overview: title || points.slice(0,2).join(' ').slice(0,700), keyPoints:points, wordCount:text.trim().split(/\s+/).length, mode:'local-heuristic' };
+  return { overview: title || points.slice(0,2).join(' ').slice(0,700), keyPoints:points, emails:structured.emails||[], phones:structured.phones||[], links:structured.links||[], lists:structured.lists||[], tables:structured.tables||[], prices:structured.prices||[], jsonLd:structured.jsonLd||[], wordCount:text.trim().split(/\s+/).length, mode:'local-heuristic' };
 }
 async function aiAnalyze(text,title,structured={}) {
   if (!process.env.AI_API_URL || !process.env.AI_API_KEY || !process.env.AI_MODEL) return heuristic(text,title,structured);
