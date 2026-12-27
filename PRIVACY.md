@@ -1,13 +1,29 @@
-# Privacy Policy — WebIntel AI (MVP)
+# Politique de confidentialité — WebIntel AI (MVP)
 
-## Data processing
-WebIntel AI accesses the active tab's page content only after the user explicitly presses **Analyze page**. The MVP performs its analysis locally in the browser.
+## Accès au contenu
+WebIntel AI accède au contenu de l’onglet actif après une action explicite (analyse, récupération de sélection, extraction de tableaux).
 
-## Collection and transmission
-This MVP does not include analytics, account collection, advertising, or remote transmission of page content. Settings are stored locally using Chrome storage.
+## Traitement local
+Résumé heuristique, sélection et extraction des tableaux sont effectués localement dans le navigateur. L’historique des cinq dernières analyses et les paramètres sont conservés dans Chrome local storage et peuvent être effacés.
 
-## Future functionality
-If a future release adds remote AI processing, the extension will disclose what content is sent, to which service, and for what purpose before that functionality is enabled. Provider credentials will be handled by a backend and not embedded in the extension.
+## Fonctions distantes
+Lorsque l’utilisateur invoque Chat IA ou Traduction, le texte de la page (avec son titre et son URL) est envoyé à l’endpoint HTTPS du backend qu’il a configuré. L’extension sollicite une permission Chrome limitée au domaine configuré. Les requêtes distantes ne sont pas lancées automatiquement.
+
+Le backend doit expliquer ses propres traitements, durées de conservation et prestataires IA. WebIntel AI ne stocke pas de clé secrète fournisseur dans le code de l’extension.
+
+## Collecte
+Aucune télémétrie ou publicité n’est implémentée dans cette version.
 
 ## Contact
-A contact address will be published before public Chrome Web Store distribution.
+Une adresse de contact sera publiée avant la distribution publique sur le Chrome Web Store.
+## Comptes, bibliothèque et abonnement
+L’API conserve email et hash du mot de passe, quota mensuel, analyses sauvegardées, collections et métadonnées d’abonnement dans PostgreSQL. Les entrées sont associées au compte authentifié. Le portail de développement conserve le jeton de session dans localStorage du navigateur; cette approche doit être revue avant production.
+
+## Veille Web de l’extension
+Les URL surveillées et empreintes de contenu sont stockées localement dans Chrome. Les vérifications périodiques se produisent environ toutes les heures pendant que Chrome fonctionne, après permission explicite pour le site. Une notification est générée localement en cas de changement détecté. Le texte des pages surveillées n’est pas envoyé au backend par cette fonction.
+
+## Paiement
+Le backend est relié au checkout hébergé SasPay dans le code. Lorsqu’un utilisateur demande Pro, l’email de son compte et un nom dérivé de l’email, ainsi que le montant et la description du paiement, sont transmis à SasPay. Le backend consulte ensuite le statut de session SasPay pour accorder 30 jours d’accès après confirmation PAID/SUCCESS. Le webhook SasPay signé est traité et les métadonnées d’événements (type et identifiant) sont journalisées de manière idempotente. Les clés marchand et secrets restent côté serveur. Les credentials et tests sandbox ne sont pas configurés dans cette session; cette intégration n’est pas encore en production.
+
+## Conservation et suppression
+Les durées de conservation, la procédure de suppression de compte et le contact responsable restent à définir et à publier avant le lancement commercial. Cette politique est actuellement un document de développement.

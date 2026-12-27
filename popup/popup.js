@@ -1,58 +1,27 @@
-const $ = (id) => document.getElementById(id);
-let latestBrief = "";
-
-function summarize(text, title, description) {
-  const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
-  const meaningful = sentences.map(s => s.trim()).filter(s => s.length > 35);
-  const points = [];
-  for (const sentence of meaningful) {
-    const normalized = sentence.replace(/\s+/g, " ");
-    if (!points.some(p => p.toLowerCase() === normalized.toLowerCase())) points.push(normalized);
-    if (points.length >= 5) break;
-  }
-  const excerpt = description || meaningful.slice(0, 2).join(" ") || text.slice(0, 420);
-  return { overview: excerpt.slice(0, 700), points: points.slice(0, 5) };
-}
-
-$("settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
-$("analyze").addEventListener("click", async () => {
-  const button = $("analyze");
-  button.disabled = true;
-  $("status").textContent = "Reading this page locally…";
-  try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.id || !tab.url || /^(chrome|chrome-extension|edge|about):/.test(tab.url)) {
-      throw new Error("This browser page cannot be analyzed. Open a regular website.");
-    }
-    const [{ result }] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      files: ["content/extract.js"]
-    });
-    if (!result?.text || result.text.length < 40) throw new Error("Not enough readable text on this page.");
-    const brief = summarize(result.text, result.title, result.description);
-    const minutes = Math.max(1, Math.ceil(result.wordCount / 220));
-    const type = /\b(article|blog|news|story)\b/i.test(result.title + " " + result.text.slice(0, 500)) ? "Article" : "Web page";
-    $("page-title").textContent = result.title || result.host;
-    $("type").textContent = type;
-    $("words").textContent = result.wordCount.toLocaleString();
-    $("reading").textContent = minutes + " min";
-    $("language").textContent = result.language === "unknown" ? "Unknown" : result.language.toUpperCase();
-    $("overview").textContent = brief.overview;
-    $("points").replaceChildren(...brief.points.map(point => {
-      const li = document.createElement("li"); li.textContent = point; return li;
-    }));
-    if (!brief.points.length) {
-      const li = document.createElement("li"); li.textContent = "No distinct key points could be extracted."; $("points").append(li);
-    }
-    latestBrief = [result.title, "Overview: " + brief.overview, "Key points:", ...brief.points.map(p => "• " + p)].join("\n");
-    $("results").classList.remove("hidden");
-    $("status").textContent = "Analysis complete · processed on this device";
-  } catch (error) {
-    $("status").textContent = error?.message || "Could not analyze this page.";
-  } finally { button.disabled = false; }
-});
-$("copy").addEventListener("click", async () => {
-  if (!latestBrief) return;
-  try { await navigator.clipboard.writeText(latestBrief); $("status").textContent = "Brief copied to clipboard."; }
-  catch { $("status").textContent = "Clipboard access unavailable."; }
-});
+const $=id=>document.getElementById(id);let latest=null,tables=[];const H="webintelHistory";
+function brief(t,d){const s=(t.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[]).map(x=>x.trim()).filter(x=>x.length>35);return{overview:(d||s.slice(0,2).join(" ")||t.slice(0,420)).slice(0,700),points:[...new Set(s)].slice(0,5)}}
+function dl(n,c,m){const u=URL.createObjectURL(new Blob([c],{type:m})),a=document.createElement("a");a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+const cell=v=>'"'+String(v??"").replace(/"/g,'""')+'"',fname=s=>(s||"webintel").normalize("NFKD").replace(/[^a-z0-9-_]+/gi,"-").slice(0,60)||"webintel";
+function hist(items){const l=$("history-list");l.replaceChildren();items.slice(0,5).forEach(x=>{const li=document.createElement("li"),s=document.createElement("span"),d=document.createElement("small");s.textContent=x.title;d.textContent=new Date(x.at).toLocaleString();li.append(s,d);l.append(li)});if(!items.length){const li=document.createElement("li");li.textContent="Aucune analyse enregistrée.";l.append(li)}}
+async function loadHist(){const d=await chrome.storage.local.get({[H]:[]});hist(d[H])}
+async function page(){const[t]=await chrome.tabs.query({active:true,currentWindow:true});if(!t?.id||!t.url||/^(chrome|chrome-extension|edge|about|file):/.test(t.url))throw Error("Cette page du navigateur ne peut pas être analysée.");const[{result}]=await chrome.scripting.executeScript({target:{tabId:t.id},files:["content/extract.js"]});if(!result?.text||result.text.length<40)throw Error("Pas assez de texte lisible.");return result}
+async function backend(){const{backendEndpoint=""}=await chrome.storage.local.get({backendEndpoint:""});if(!backendEndpoint)throw Error("Backend IA non configuré. Définissez son URL HTTPS dans Paramètres.");return backendEndpoint.replace(/\/+$/,"")}
+async function authHeaders(){const{authToken=""}=await chrome.storage.local.get({authToken:""});if(!authToken)throw Error("Connectez-vous à votre compte WebIntel dans Paramètres pour utiliser les fonctions IA.");return {Authorization:"Bearer "+authToken}}
+$("settings").onclick=()=>chrome.runtime.openOptionsPage();
+$("analyze").onclick=async()=>{const b=$("analyze");b.disabled=true;$("status").textContent="Lecture locale…";try{const r=await page(),s=brief(r.text,r.description),min=Math.max(1,Math.ceil(r.wordCount/220)),type=/\b(article|blog|news|story)\b/i.test(r.title+" "+r.text.slice(0,500))?"Article":"Page web";latest={title:r.title||r.host,url:r.url,host:r.host,language:r.language,wordCount:r.wordCount,readingMinutes:min,type,overview:s.overview,points:s.points,extractedText:r.text,analyzedAt:new Date().toISOString()};$("page-title").textContent=latest.title;$("page-url").textContent=latest.url;$("type").textContent=type;$("words").textContent=r.wordCount.toLocaleString();$("reading").textContent=min+" min";$("language").textContent=r.language==="unknown"?"Inconnue":r.language.toUpperCase();$("overview").textContent=s.overview;$("points").replaceChildren(...s.points.map(p=>{const li=document.createElement("li");li.textContent=p;return li}));if(!s.points.length){const li=document.createElement("li");li.textContent="Aucun point clé distinct."; $("points").append(li)}const d=await chrome.storage.local.get({[H]:[]}),hs=[{title:latest.title,url:latest.url,at:latest.analyzedAt,wordCount:latest.wordCount},...d[H].filter(x=>x.url!==latest.url)].slice(0,5);await chrome.storage.local.set({[H]:hs});hist(hs);$("results").classList.remove("hidden");$("status").textContent="Analyse terminée · traitement local"}catch(e){$("status").textContent=e.message||"Erreur d’analyse"}finally{b.disabled=false}};
+$("copy").onclick=async()=>{if(!latest)return;try{await navigator.clipboard.writeText([latest.title,"URL : "+latest.url,"Résumé : "+latest.overview,"Points clés:",...latest.points.map(p=>"• "+p)].join("\n"));$("status").textContent="Résumé copié"}catch{$("status").textContent="Presse-papiers indisponible"}};
+$("export-json").onclick=()=>latest&&dl(fname(latest.title)+".json",JSON.stringify(latest,null,2),"application/json");
+$("export-csv").onclick=()=>{if(!latest)return;const rows=[["Titre","URL","Résumé","Point clé"],...latest.points.map(p=>[latest.title,latest.url,latest.overview,p])];dl(fname(latest.title)+".csv","\uFEFF"+rows.map(r=>r.map(cell).join(";")).join("\r\n"),"text/csv;charset=utf-8")};
+$("clear-history").onclick=async()=>{await chrome.storage.local.set({[H]:[]});hist([]);$("history-status").textContent="Historique effacé de cet appareil."};
+$("get-selection").onclick=async()=>{try{const[t]=await chrome.tabs.query({active:true,currentWindow:true}),[{result}]=await chrome.scripting.executeScript({target:{tabId:t.id},func:()=>window.getSelection()?.toString().trim()||""});if(!result)throw Error("Sélectionnez d’abord un texte dans la page.");$("selection-result").textContent="Sélection ("+result.split(/\s+/).length+" mots) :\n"+result.slice(0,5000)+"\n\nAperçu d’explication locale :\n"+result.replace(/\s+/g," ").slice(0,700)+(result.length>700?"…":"")}catch(e){$("selection-result").textContent=e.message}};
+$("extract-tables").onclick=async()=>{const b=$("extract-tables");b.disabled=true;try{const[t]=await chrome.tabs.query({active:true,currentWindow:true}),[{result}]=await chrome.scripting.executeScript({target:{tabId:t.id},func:()=>Array.from(document.querySelectorAll("table")).filter(x=>{const r=x.getBoundingClientRect();return r.width&&r.height}).slice(0,50).map((x,i)=>({index:i+1,caption:x.caption?.innerText?.trim()||"",rows:Array.from(x.rows).slice(0,500).map(row=>Array.from(row.cells).map(c=>(c.innerText||c.textContent||"").trim().replace(/\s+/g," ").slice(0,2000)))}))});tables=result||[];$("tables-json").disabled=!tables.length;$("tables-csv").disabled=!tables.length;$("tables-result").textContent=tables.length?tables.length+" tableau(x) extraits. Aperçu : "+JSON.stringify(tables[0]).slice(0,1000):"Aucun tableau HTML visible trouvé."}catch(e){$("tables-result").textContent=e.message}finally{b.disabled=false}};
+$("tables-json").onclick=()=>tables.length&&dl("webintel-tables.json",JSON.stringify(tables,null,2),"application/json");
+$("tables-csv").onclick=()=>{if(!tables.length)return;const rows=[];tables.forEach(t=>{rows.push(["Tableau "+t.index,t.caption],...t.rows,[])});dl("webintel-tables.csv","\uFEFF"+rows.map(r=>r.map(cell).join(";")).join("\r\n"),"text/csv;charset=utf-8")};
+$("chat-send").onclick=async()=>{const q=$("chat-question").value.trim();if(!q){$("chat-result").textContent="Saisissez une question.";return}const b=$("chat-send");b.disabled=true;try{const p=latest||await page(),ep=await backend(),r=await fetch(ep+"/v1/page/chat",{method:"POST",headers:{"Content-Type":"application/json",...(await authHeaders())},body:JSON.stringify({question:q,page:{title:p.title,url:p.url,content:p.text||p.extractedText||""}})});if(!r.ok)throw Error("HTTP "+r.status+" : la route backend /v1/page/chat doit être déployée.");const d=await r.json();$("chat-result").textContent=d.answer||d.message||"Réponse backend non reconnue."}catch(e){$("chat-result").textContent=e.message}finally{b.disabled=false}};
+$("translate").onclick=async()=>{const b=$("translate");b.disabled=true;try{const p=latest||await page(),ep=await backend(),r=await fetch(ep+"/v1/page/translate",{method:"POST",headers:{"Content-Type":"application/json",...(await authHeaders())},body:JSON.stringify({targetLanguage:$("target-language").value,title:p.title,url:p.url,content:p.text||p.extractedText||""})});if(!r.ok)throw Error("HTTP "+r.status+" : la route backend /v1/page/translate doit être déployée.");const d=await r.json();$("translation-result").textContent=d.translation||d.text||"Réponse de traduction non reconnue."}catch(e){$("translation-result").textContent=e.message}finally{b.disabled=false}};
+async function watchHash(text){const bytes=new TextEncoder().encode(text);const digest=await crypto.subtle.digest("SHA-256",bytes);return Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("")}
+async function renderWatches(){const d=await chrome.storage.local.get({webintelWatches:[]}),container=$("watch-result");container.replaceChildren();if(!d.webintelWatches.length){container.textContent="Aucune page surveillée.";return}d.webintelWatches.forEach((w,i)=>{const row=document.createElement("div");row.className="watch-row";const label=document.createElement("span");label.textContent=(i+1)+". "+w.title+" — "+w.url;const remove=document.createElement("button");remove.className="secondary";remove.textContent="Retirer";remove.onclick=async()=>{const data=await chrome.storage.local.get({webintelWatches:[]});await chrome.storage.local.set({webintelWatches:data.webintelWatches.filter(x=>x.url!==w.url)});if(!data.webintelWatches.length||data.webintelWatches.length===1)chrome.alarms.clear("webintel-page-watch");renderWatches()};row.append(label,remove);container.append(row)})}
+$("watch-current").addEventListener("click",async()=>{const b=$("watch-current");b.disabled=true;try{const[t]=await chrome.tabs.query({active:true,currentWindow:true});if(!t?.url||!t.id||!/^https:\/\//.test(t.url))throw Error("La veille fonctionne uniquement sur une page HTTPS standard.");const u=new URL(t.url),granted=await chrome.permissions.request({origins:[u.origin+"/*"]});if(!granted)throw Error("Autorisation du site refusée.");const response=await fetch(t.url,{credentials:"omit",cache:"no-store"});if(!response.ok)throw Error("Le site a répondu HTTP "+response.status);const html=await response.text(),fingerprint=await watchHash(html.replace(/<script[\s\S]*?<\/script>/gi,"").replace(/<style[\s\S]*?<\/style>/gi,"").replace(/<[^>]+>/g," ").replace(/\s+/g," ").slice(0,500000));const data=await chrome.storage.local.get({webintelWatches:[]});if(data.webintelWatches.some(x=>x.url===t.url))throw Error("Cette page est déjà surveillée.");const watches=[...data.webintelWatches,{url:t.url,title:t.title||u.hostname,fingerprint,checkedAt:new Date().toISOString()}];await chrome.storage.local.set({webintelWatches:watches});chrome.alarms.create("webintel-page-watch",{periodInMinutes:60});$("watch-result").textContent="Veille activée : "+(t.title||u.hostname)+" · vérification environ chaque heure.";await renderWatches()}catch(e){$("watch-result").textContent=e.message||"Impossible d’activer la veille."}finally{b.disabled=false}});
+$("watch-list-refresh").addEventListener("click",renderWatches);
+loadHist();
+renderWatches();
