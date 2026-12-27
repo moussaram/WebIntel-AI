@@ -97,11 +97,11 @@ async function aiAnalyze(text,title) {
 app.post('/api/analyses',auth,async (req,res)=>{
   const parsed=analyzeSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({error:'Page ou texte invalide.',details:parsed.error.flatten()});
+  let reservedId=null, used=0;
   try {
     const plan=await activePlan(req.user.id);
     const limit=plans[plan].quota;
     const reservation=await pool.connect();
-    let reservedId=null, used=0;
     try {
       await reservation.query('BEGIN');
       await reservation.query('SELECT pg_advisory_xact_lock(hashtext($1))',[req.user.id]);
