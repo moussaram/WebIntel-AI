@@ -78,15 +78,15 @@ app.get('/api/me',auth,async (req,res)=>{
   res.json({user:req.user,plan,usage:{used:rows[0].used,limit:plans[plan].quota,remaining:Math.max(0,plans[plan].quota-rows[0].used)}});
 });
 
-const analyzeSchema = z.object({url:z.string().url().max(2048),title:z.string().max(500).default(''),text:z.string().min(40).max(24000)});
-function heuristic(text,title) {
+const analyzeSchema = z.object({url:z.string().url().max(2048),title:z.string().max(500).default(''),text:z.string().min(40).max(24000),structured:z.record(z.unknown()).optional()});
+function heuristic(text,title,structured={}) {
   const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
   const points = sentences.map(s=>s.trim()).filter(s=>s.length>35).slice(0,5);
   return { overview: title || points.slice(0,2).join(' ').slice(0,700), keyPoints:points, wordCount:text.trim().split(/\s+/).length, mode:'local-heuristic' };
 }
-async function aiAnalyze(text,title) {
-  if (!process.env.AI_API_URL || !process.env.AI_API_KEY || !process.env.AI_MODEL) return heuristic(text,title);
-  const response = await fetch(process.env.AI_API_URL, { method:'POST', headers:{'Authorization':`Bearer ${process.env.AI_API_KEY}`,'Content-Type':'application/json'}, body:JSON.stringify({model:process.env.AI_MODEL,temperature:0.2,messages:[{role:'system',content:'Extract page intelligence. Return only valid JSON with overview, keyPoints, entities, emails, phones, links, prices, categories. Do not infer missing data.'},{role:'user',content:`Title: ${title}\nPage text:\n${text}`}]), signal:AbortSignal.timeout(25000) });
+async function aiAnalyze(text,title,structured={}) {
+  if (!process.env.AI_API_URL || !process.env.AI_API_KEY || !process.env.AI_MODEL) return heuristic(text,title,structured);
+  const response = await fetch(process.env.AI_API_URL, { method:'POST', headers:{'Authorization':`Bearer ${process.env.AI_API_KEY}`,'Content-Type':'application/json'}, body:JSON.stringify({model:process.env.AI_MODEL,temperature:0.2,messages:[{role:'system',content:'Extract page intelligence. Return only valid JSON with overview, keyPoints, entities, emails, phones, links, prices, categories, lists, tables, products, companies. Use supplied extracted signals first. Never invent or infer missing data.'},{role:'user',content:`Title: ${title}\nExtracted visible data (JSON): ${JSON.stringify(structured)}\nPage text:\n${text}`}]), signal:AbortSignal.timeout(25000) });
   if (!response.ok) throw new Error('Le fournisseur IA est indisponible.');
   const data = await response.json();
   const content = data.choices?.[0]?.message?.content;
@@ -112,7 +112,7 @@ app.post('/api/analyses',auth,async (req,res)=>{
       reservedId=held.rows[0].id;
       await reservation.query('COMMIT');
     }catch(e){await reservation.query('ROLLBACK');throw e;}finally{reservation.release();}
-    const result=await aiAnalyze(parsed.data.text,parsed.data.title);
+    const result=await aiAnalyze(parsed.data.text,parsed.data.title,parsed.data.structured||{});
     const saved=await pool.query('UPDATE analyses SET result=$1 WHERE id=$2 AND user_id=$3 RETURNING id,created_at',[JSON.stringify(result),reservedId,req.user.id]);
     res.status(201).json({analysis:{...saved.rows[0],result},usage:{used:used+1,limit,remaining:Math.max(0,limit-used-1)}});
   } catch(e) { if(reservedId)await pool.query('DELETE FROM analyses WHERE id=$1 AND user_id=$2 AND result->>\'state\'=\'processing\'',[reservedId,req.user.id]).catch(()=>{});res.status(502).json({error:e.message || 'Analyse impossible.'}); }
