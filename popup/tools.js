@@ -1,3 +1,4 @@
+import { FREE, isPro, callBackend } from "../lib/license.js";
 import { productFromHtml } from "../lib/product.js";
 import { download, toTsv, sendToWebhook, sendToAirtable } from "../lib/export.js";
 
@@ -137,6 +138,7 @@ run("track", async () => {
   const product = productFromHtml(await scrape(tab.id, "html"));
   if (!product) throw new Error("No structured price found on this page.");
   const { products = [] } = await chrome.storage.local.get("products");
+  if (!(await isPro()) && !products.some(p => p.url === tab.url) && products.length >= FREE.products) throw new Error(`Free plan: ${FREE.products} tracked products. Upgrade to Pro for more.`);
   const entry = { ...product, name: product.name || tab.title, url: tab.url, checkedAt: Date.now() };
   // Saved before the permission prompt, which can close the popup.
   await chrome.storage.local.set({ products: [...products.filter(p => p.url !== tab.url), entry] });
@@ -150,22 +152,30 @@ run("show-products", async () => {
   show("prices", [["Product", "Price", "Currency", "Stock", "URL"], ...products.map(p => [p.name, p.price, p.currency, p.availability, p.url])]);
 });
 
-run("csv", async () => { download(current.name, current.rows); say("CSV downloaded."); });
-run("copy-tsv", async () => { await navigator.clipboard.writeText(toTsv(current.rows)); say("Copied. Paste into Google Sheets or Airtable."); });
+// Free plan: exports are limited to the first rows.
+async function exportRows() {
+  if (await isPro() || current.rows.length - 1 <= FREE.rows) return { rows: current.rows, note: "" };
+  return { rows: current.rows.slice(0, FREE.rows + 1), note: ` Free plan: first ${FREE.rows} rows only.` };
+}
+
+run("csv", async () => { const { rows, note } = await exportRows(); download(current.name, rows); say("CSV downloaded." + note); });
+run("copy-tsv", async () => { const { rows, note } = await exportRows(); await navigator.clipboard.writeText(toTsv(rows)); say("Copied. Paste into Google Sheets or Airtable." + note); });
 run("webhook", async () => {
   const { sheetWebhook } = await chrome.storage.local.get("sheetWebhook");
   if (!sheetWebhook) throw new Error("Add your Google Sheets webhook in Settings.");
   if (!(await chrome.permissions.request({ origins: [new URL(sheetWebhook).origin + "/*"] }))) throw new Error("Permission refused.");
   // Apps Script redirects to a second Google domain that answers with CORS headers.
-  await sendToWebhook(sheetWebhook, current.name, current.rows);
-  say("Sent to Google Sheets / webhook.");
+  const { rows, note } = await exportRows();
+  await sendToWebhook(sheetWebhook, current.name, rows);
+  say("Sent to Google Sheets / webhook." + note);
 });
 run("airtable", async () => {
   const { airtable } = await chrome.storage.local.get("airtable");
   if (!airtable?.token || !airtable.base || !airtable.table) throw new Error("Configure Airtable in Settings.");
   if (!(await chrome.permissions.request({ origins: ["https://api.airtable.com/*"] }))) throw new Error("Permission refused.");
-  await sendToAirtable(airtable, current.rows);
-  say("Sent to Airtable.");
+  const { rows, note } = await exportRows();
+  await sendToAirtable(airtable, rows);
+  say("Sent to Airtable." + note);
 });
 
 document.querySelectorAll("[data-tab]").forEach(button => button.addEventListener("click", () => {
@@ -200,7 +210,7 @@ chrome.storage.onChanged.addListener(changes => { if (changes.crawl) renderCrawl
 
 run("crawl", async () => {
   if (!source) throw new Error("Find a table or pick an element first.");
-  const maxPages = Math.min(50, Math.max(2, Number($("max-pages").value) || 5));
+  const maxPages = Math.min((await isPro()) ? 50 : FREE.pages, Math.max(2, Number($("max-pages").value) || 5));
   if (!(await chrome.permissions.request({ origins: [new URL(source.url).origin + "/*"] }))) throw new Error("Permission refused.");
   await chrome.runtime.sendMessage({ type: "crawl", url: source.url, source, maxPages }).catch(() => {});
   say("Running in a background tab. You can close this window.");
