@@ -32,6 +32,15 @@ jobs:
           node --check options/options.js
           node --check content/extract.js
           node --check background/service-worker.js
+          node --check background/crawl.js
+          node --check content/scrape.js
+          node --check content/picker.js
+          node --check popup/tools.js
+          node --check lib/account.js
+          node --check lib/export.js
+          node --check lib/product.js
+      - name: Run extension unit tests
+        run: npm test
       - name: Install backend dependencies
         working-directory: backend
         run: npm install

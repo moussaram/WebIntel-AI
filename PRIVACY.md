@@ -52,3 +52,10 @@ Les clés des fournisseurs IA, Google OAuth et SasPay sont conservées côté se
 - **Email :** [Email de confidentialité à compléter]
 
 Document de travail — ne constitue pas un avis juridique. Adapter cette politique au lieu d’établissement, au droit applicable, aux prestataires réellement utilisés, aux durées de conservation et aux droits des personnes avant le lancement.
+
+## Data tools (0.5)
+- Tables, selections, reviews, business contacts and SEO data are read after a click and processed locally. Tracked products, contacts and results are stored on the device.
+- Price tracking re-fetches tracked product pages every 6 hours, without cookies. Multi-page scraping opens pages in a background tab, with your normal browser session.
+- Data is sent to an Apps Script webhook, Airtable or Google Sheets only when you click the matching export button. The Airtable token is stored unencrypted on the device.
+- "AI summary" sends review ratings and texts (no author names) to the WebIntel backend and its AI provider.
+- Business contacts: use only directories that allow extraction, and follow applicable data protection law.
