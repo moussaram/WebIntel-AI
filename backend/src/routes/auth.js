@@ -31,7 +31,7 @@ router.post("/register",async(req,res,next)=>{try{
  }catch(e){if(e.code==="23505")return res.status(409).json({error:"email_already_registered"});next(e);}});
 router.post("/login",async(req,res,next)=>{try{
  const parsed=credentials.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:"invalid_input"});
- const result=await pool.query("SELECT id,email,plan,password_hash,email_verified,token_version,created_at FROM users WHERE email=$1",[parsed.data.email]);
+ const result=await pool.query("SELECT id,email,COALESCE((SELECT plan FROM subscriptions WHERE user_id=users.id AND status='active' AND current_period_end>now() ORDER BY current_period_end DESC LIMIT 1),'free') AS plan,password_hash,email_verified,token_version,created_at FROM users WHERE email=$1",[parsed.data.email]);
  const user=result.rows[0];if(!user||!(await bcrypt.compare(parsed.data.password,user.password_hash)))return res.status(401).json({error:"invalid_credentials"});
  if(!user.email_verified)return res.status(403).json({error:"email_not_verified"});
  const{password_hash,token_version,...safeUser}=user;return res.json({user:safeUser,token:token(user)});

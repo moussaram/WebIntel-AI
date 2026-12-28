@@ -1,7 +1,7 @@
 name: WebIntel AI validation
 on:
   push:
-    branches: [main, feat/document-aligned-enhancements, feat/commercial-extractor-on-platform]
+    branches: [main, feat/document-aligned-enhancements, feat/commercial-extractor-on-platform, 'claude/**']
   pull_request:
     branches: [main, feat/document-aligned-enhancements]
 jobs:
@@ -51,6 +51,8 @@ jobs:
           node --check backend/src/lib/extraction.js
       - name: Run backend unit tests
         working-directory: backend
+        env:
+          TEST_DATABASE_URL: postgresql://webintel:webintel_ci@localhost:5432/webintel
         run: npm test
       - name: Validate PostgreSQL schema is idempotent
         env:

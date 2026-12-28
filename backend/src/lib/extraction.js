@@ -24,3 +24,14 @@ export function deduplicateRecords(records) {
     return true;
   });
 }
+
+// Keeps page signals within a size budget instead of rejecting large pages.
+export function trimSignals(signals, budget = 30000) {
+  const out = structuredClone(signals ?? {});
+  while (JSON.stringify(out).length > budget) {
+    const [key, value] = Object.entries(out).sort((a, b) => JSON.stringify(b[1]).length - JSON.stringify(a[1]).length)[0];
+    if (Array.isArray(value) && value.length > 1) out[key] = value.slice(0, Math.floor(value.length / 2));
+    else delete out[key];
+  }
+  return out;
+}

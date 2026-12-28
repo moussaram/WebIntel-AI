@@ -14,7 +14,7 @@ import { getUsage } from "./lib/quotas.js";
 const app=express();
 app.disable("x-powered-by");app.set("trust proxy",process.env.TRUST_PROXY==="1"?1:false);
 const origins=(process.env.CORS_ORIGINS||"http://localhost:3000").split(",").map(x=>x.trim()).filter(Boolean);
-app.use(cors({origin(origin,cb){if(!origin||origins.includes(origin))return cb(null,true);return cb(new Error("Origin not allowed by CORS"));},methods:["GET","POST"],allowedHeaders:["Content-Type","Authorization"]}));
+app.use(cors({origin(origin,cb){if(!origin||origins.includes(origin))return cb(null,true);return cb(Object.assign(new Error("Origin not allowed by CORS"),{status:403}));},methods:["GET","POST","DELETE"],allowedHeaders:["Content-Type","Authorization"]}));
 app.use(express.json({limit:"256kb",strict:true,verify:(req,_res,buf)=>{req.rawBody=Buffer.from(buf);}}));
 app.use(rateLimit({windowMs:15*60*1000,limit:120,standardHeaders:"draft-7",legacyHeaders:false}));
 app.get("/health",async(_req,res)=>{try{await pool.query("SELECT 1");res.json({status:"ok",database:"connected"});}catch{res.status(503).json({status:"unavailable",database:"disconnected"});}});
@@ -24,7 +24,7 @@ app.use("/v1/library",rateLimit({windowMs:60*1000,limit:60,standardHeaders:"draf
 app.use("/v1/billing",rateLimit({windowMs:60*1000,limit:30,standardHeaders:"draft-7",legacyHeaders:false}),billingRoutes);
 app.use("/v1/integrations",rateLimit({windowMs:60*1000,limit:30,standardHeaders:"draft-7",legacyHeaders:false}),integrationsRoutes);
 app.get("/v1/account/usage",requireAuth,async(req,res,next)=>{try{res.json(await getUsage(req.user.id,req.user.plan));}catch(e){next(e);}});
-app.use((err,req,res,_next)=>{if(err instanceof z.ZodError)return res.status(400).json({error:"invalid_input"});if(err.name==="PayloadTooLargeError")return res.status(413).json({error:"payload_too_large"});const status=Number(err.status);if(status===401||status===409||status===429||status===502||status===503)return res.status(status).json({error:status===503?"service_unavailable":status===502?"upstream_provider_error":status===409?"integration_not_connected":"request_failed"});console.error("API error",err.message);return res.status(500).json({error:"internal_server_error"});});
+app.use((err,req,res,_next)=>{if(err instanceof z.ZodError)return res.status(400).json({error:"invalid_input"});if(err.name==="PayloadTooLargeError")return res.status(413).json({error:"payload_too_large"});const status=Number(err.status);if(status===403)return res.status(403).json({error:"origin_not_allowed"});if(err.type==="entity.parse.failed")return res.status(400).json({error:"invalid_json"});if(status===401||status===409||status===429||status===502||status===503)return res.status(status).json({error:status===503?"service_unavailable":status===502?"upstream_provider_error":status===409?"integration_not_connected":"request_failed"});console.error("API error",err.message);return res.status(500).json({error:"internal_server_error"});});
 const port=Number(process.env.PORT||8787);const server=app.listen(port,()=>console.info("WebIntel API listening on",port));
 async function shutdown(){server.close(async()=>{await pool.end();process.exit(0);});}
 process.on("SIGTERM",shutdown);process.on("SIGINT",shutdown);
