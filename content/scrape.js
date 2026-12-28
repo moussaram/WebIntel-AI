@@ -25,7 +25,7 @@ globalThis.__webintel = (() => {
       if (list.closest("nav, header, footer")) return;
       const items = [...list.children].filter(c => c.tagName === "LI" && text(c));
       if (items.length < 3) return;
-      const rows = [["Text", "Link"], ...items.map(li => [text(li), li.querySelector("a[href]")?.href || ""])];
+      const rows = [["Texte", "Lien"], ...items.map(li => [text(li), li.querySelector("a[href]")?.href || ""])];
       out.push({ label: "List: " + rows[1][0].slice(0, 50), rows });
     });
     // Repeated cards (product grids, search results) built with div/article.
@@ -36,7 +36,7 @@ globalThis.__webintel = (() => {
       for (const items of Object.values(groups)) {
         const cards = items.filter(c => text(c).length > 10 && c.querySelector("a[href], img"));
         if (cards.length < 4) continue;
-        const rows = [["Title", "Text", "Link", "Image"], ...cards.map(c => [text(c.querySelector("h1,h2,h3,h4,a")), text(c).slice(0, 500), c.querySelector("a[href]")?.href || "", c.querySelector("img")?.src || ""])];
+        const rows = [["Titre", "Texte", "Lien", "Image"], ...cards.map(c => [text(c.querySelector("h1,h2,h3,h4,a")), text(c).slice(0, 500), c.querySelector("a[href]")?.href || "", c.querySelector("img")?.src || ""])];
         out.push({ label: "Cards: " + rows[1][0].slice(0, 50), rows });
       }
     });
@@ -45,7 +45,7 @@ globalThis.__webintel = (() => {
 
   function seo() {
     const meta = n => clean(document.querySelector(`meta[name="${n}"], meta[property="${n}"]`)?.content);
-    const rows = [["Type", "Value", "Detail"]];
+    const rows = [["Type", "Valeur", "Détail"]];
     const title = clean(document.title), description = meta("description");
     rows.push(["Title", title, title.length + " characters"]);
     rows.push(["Meta description", description, description.length + " characters"]);
@@ -77,7 +77,7 @@ globalThis.__webintel = (() => {
       const rating = clean(ratingEl?.getAttribute("content") || ratingEl?.getAttribute("aria-label") || ratingEl?.textContent).match(/\d([.,]\d)?/)?.[0];
       add(text(q('[itemprop="author"], .a-profile-name, .author, .review-author')), rating?.replace(",", "."), text(q('[itemprop="reviewBody"], [data-hook="review-body"], .review-text, .review-body, .review-content, p')), text(q('[itemprop="datePublished"], [data-hook="review-date"], time, .review-date')));
     });
-    return { rows: [["Author", "Rating", "Review", "Date"], ...found] };
+    return { rows: [["Auteur", "Note", "Avis", "Date"], ...found] };
   }
 
   // Business data only: published organisation listings, never personal profiles.
@@ -96,7 +96,7 @@ globalThis.__webintel = (() => {
       const site = [...card.querySelectorAll('a[href^="http"]')].find(a => a.hostname !== location.hostname);
       add(text(card.querySelector('h1,h2,h3,h4,[itemprop="name"],[class*="name"], strong')), site?.href, decodeURIComponent(tel.getAttribute("href")));
     });
-    return { blocked: false, rows: [["Business", "Website", "Phone"], ...rows] };
+    return { blocked: false, rows: [["Entreprise", "Site web", "Téléphone"], ...rows] };
   }
 
   function pickedRows(selector) {
@@ -105,7 +105,7 @@ globalThis.__webintel = (() => {
       const image = el.matches("img") ? el : el.querySelector("img");
       return [text(el).slice(0, 1000), link?.href || "", image?.currentSrc || image?.src || ""];
     }).filter(r => r.some(Boolean));
-    return [["Text", "Link", "Image"], ...rows];
+    return [["Texte", "Lien", "Image"], ...rows];
   }
   const savePick = selector => chrome.storage.local.set({ picked: { selector, url: location.href, at: Date.now(), rows: pickedRows(selector) } });
 

@@ -120,7 +120,7 @@ run("scan-leads", async () => {
   const { leads = [] } = await chrome.storage.local.get("leads");
   rows.slice(1).forEach(r => { if (!leads.some(l => l[0] === r[0] && l[2] === r[2])) leads.push(r); });
   await chrome.storage.local.set({ leads });
-  show("leads", [["Business", "Website", "Phone"], ...leads]);
+  show("leads", [["Entreprise", "Site web", "Téléphone"], ...leads]);
   if (!leads.length) say("Aucun contact d'entreprise détecté.");
 });
 run("clear-leads", async () => { await chrome.storage.local.remove("leads"); show("leads", []); say("Liste vidée."); });

@@ -138,3 +138,13 @@ Run locally: `cd website && npm install && npm run dev`. Copier `website/.env.ex
 4. Run GitHub Actions to green, backend API tests, extension functional tests in Chrome, portal and public-site builds, and Google OAuth/Sheets export tests.
 5. Conduct security review (auth, rate limiting, OAuth scopes/token encryption, SSRF policy for future server-side URL fetches, data retention, privacy policy, account deletion).
 6. Complete contact/support, terms, privacy notice and Chrome Web Store listing before public release.
+
+## Outils de données de l'extension (0.5)
+Tableaux et listes, sélection d'un élément, extraction multi-pages, suivi de prix, avis (résumé IA via `/v1/page/reviews`), contacts d'entreprises et audit SEO. Offre gratuite : 50 lignes par export, 3 produits, 3 pages (limites appliquées dans l'extension).
+
+## À régler au déploiement
+- `CORS_ORIGINS` doit contenir `chrome-extension://<ID de l'extension>` et l'URL du portail, sinon l'API répond 403.
+- `TRUST_PROXY=1` derrière un proxy (Render, Nginx).
+- Portail : définir `VITE_API_URL` au build.
+- Google : activer le scope `drive.file` sur l'écran de consentement OAuth. Les comptes déjà connectés restent valides.
+- Tests d'intégration : `TEST_DATABASE_URL=postgresql://... npm test` dans `backend/`.
